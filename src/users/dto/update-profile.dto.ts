@@ -1,23 +1,29 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEnum, IsString, MaxLength, ValidateIf } from 'class-validator';
 import { PreferredLanguage } from '../entities/user.entity';
 import { DocumentType } from '../enums/document-type.enum';
 import { IsValidDocument } from '../../common/validators/document.validator';
 
+// `ValidateIf(v !== undefined)` em vez de `IsOptional`: só `undefined` é "não enviado"; `null`
+// explícito vira 400 VALIDATION_FAILED. Nenhum campo do perfil é limpável: `display_name` é anulável
+// no banco (legado), mas o contrato é `string` ("" até o titular informar; o UserMapper converte
+// null → ""); documento/tipo, quando informados, não podem ser removidos por esta rota.
+const sent = (_: unknown, value: unknown) => value !== undefined;
+
 export class UpdateProfileDto {
   @ApiPropertyOptional({ example: 'Bruno Silva' })
-  @IsOptional()
+  @ValidateIf(sent)
   @IsString()
   @MaxLength(100)
   displayName?: string;
 
-  @ApiPropertyOptional({ enum: PreferredLanguage })
-  @IsOptional()
+  @ApiPropertyOptional({ enum: PreferredLanguage, enumName: 'PreferredLanguage' })
+  @ValidateIf(sent)
   @IsEnum(PreferredLanguage)
   preferredLanguage?: PreferredLanguage;
 
-  @ApiPropertyOptional({ enum: DocumentType, example: 'cpf' })
-  @IsOptional()
+  @ApiPropertyOptional({ enum: DocumentType, enumName: 'DocumentType', example: 'cpf' })
+  @ValidateIf(sent)
   @IsEnum(DocumentType)
   documentType?: DocumentType;
 
@@ -25,7 +31,7 @@ export class UpdateProfileDto {
     example: '123.456.789-09',
     description: 'CPF, CNPJ ou passaporte. Aceita com ou sem formatação.',
   })
-  @IsOptional()
+  @ValidateIf(sent)
   @IsString()
   @MaxLength(32)
   @IsValidDocument()

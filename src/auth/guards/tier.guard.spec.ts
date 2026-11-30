@@ -51,6 +51,20 @@ describe('TierGuard', () => {
     ).toThrow(new ForbiddenException(ErrorMessages.PLAN_REQUIRED(Plan.INTERMEDIATE)));
   });
 
+  it('PLAN_REQUIRED leva code e details.requiredPlan (C16)', () => {
+    let thrown: unknown;
+    try {
+      guard.canActivate(contextFor(ClassLevelController, 'inherits', Plan.BASIC));
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(ForbiddenException);
+    expect((thrown as ForbiddenException).getResponse()).toMatchObject({
+      code: 'PLAN_REQUIRED',
+      details: { requiredPlan: Plan.PREMIUM },
+    });
+  });
+
   it('usuário sem plano é tratado como basic', () => {
     expect(() => guard.canActivate(contextFor(NoMetadataController, 'restricted', null))).toThrow(
       ForbiddenException,

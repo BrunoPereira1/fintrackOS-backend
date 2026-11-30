@@ -12,7 +12,7 @@ import { CreateTransactionDto } from '../../transactions/dto/create-transaction.
 import { UpdateTransactionDto } from '../../transactions/dto/update-transaction.dto';
 import { UpdateProfileDto } from '../../users/dto/update-profile.dto';
 import { DocumentType } from '../../users/enums/document-type.enum';
-import { MAX_ASSET_DECIMAL, MAX_MONEY } from '../money-limits';
+import { MAX_ASSET_DECIMAL, MAX_MONEY, MAX_MONEY_CENTS } from '../money-limits';
 
 const long = (n: number) => 'a'.repeat(n);
 
@@ -31,14 +31,20 @@ async function failedProps<T extends object>(cls: new () => T, plain: object): P
 
 const tx = {
   description: 'Mercado',
-  totalAmount: 10,
+  totalAmountCents: 1000,
   date: '2026-04-01',
   type: 'fixed',
 };
 
 describe('limites de tamanho nos DTOs', () => {
   it('cards/assets: name ≤ 255 (também no Update via PartialType)', async () => {
-    const card = { name: long(256), brand: 'visa', closingDay: 1, dueDay: 5, creditLimit: 1 };
+    const card = {
+      name: long(256),
+      brand: 'visa',
+      closingDay: 1,
+      dueDay: 5,
+      creditLimitCents: 100,
+    };
     expect(await failedProps(CreateCardDto, card)).toContain('name:maxLength');
     expect(await failedProps(UpdateCardDto, { name: long(256) })).toContain('name:maxLength');
 
@@ -51,7 +57,7 @@ describe('limites de tamanho nos DTOs', () => {
       ...tx,
       description: long(256),
       category: long(256),
-      items: [{ name: long(256), quantity: 1, unitPrice: 1 }],
+      items: [{ name: long(256), quantity: 1, unitPriceCents: 100 }],
     });
     expect(props).toEqual(
       expect.arrayContaining([
@@ -61,7 +67,11 @@ describe('limites de tamanho nos DTOs', () => {
       ]),
     );
 
-    const items = Array.from({ length: 201 }, () => ({ name: 'x', quantity: 1, unitPrice: 1 }));
+    const items = Array.from({ length: 201 }, () => ({
+      name: 'x',
+      quantity: 1,
+      unitPriceCents: 100,
+    }));
     expect(await failedProps(CreateTransactionDto, { ...tx, items })).toContain(
       'items:arrayMaxSize',
     );
@@ -75,7 +85,10 @@ describe('limites de tamanho nos DTOs', () => {
   });
 
   it('splits: contactId obrigatório e UUID; personName/personEmail não existem mais', async () => {
-    const base = { assignedAmount: 1, transactionId: '6f1c1d2e-8b8a-4c1e-9b1a-1a2b3c4d5e6f' };
+    const base = {
+      assignedAmountCents: 100,
+      transactionId: '6f1c1d2e-8b8a-4c1e-9b1a-1a2b3c4d5e6f',
+    };
     expect(await failedProps(CreateSplitDto, base)).toContain('contactId:isUuid');
     expect(await failedProps(CreateSplitDto, { ...base, contactId: 'nao-uuid' })).toContain(
       'contactId:isUuid',
@@ -137,34 +150,37 @@ describe('limites de tamanho nos DTOs', () => {
     });
 
     it('dinheiro: MAX_MONEY passa, MAX_MONEY + 0.01 falha', async () => {
-      const over = MAX_MONEY + 0.01;
-      expect(await failedProps(CreateTransactionDto, { ...tx, totalAmount: MAX_MONEY })).toEqual(
-        [],
-      );
-      expect(await failedProps(CreateTransactionDto, { ...tx, totalAmount: over })).toContain(
-        'totalAmount:max',
-      );
-      expect(await failedProps(UpdateTransactionDto, { totalAmount: over })).toContain(
-        'totalAmount:max',
+      const overCents = MAX_MONEY_CENTS + 1;
+      expect(
+        await failedProps(CreateTransactionDto, { ...tx, totalAmountCents: MAX_MONEY_CENTS }),
+      ).toEqual([]);
+      expect(
+        await failedProps(CreateTransactionDto, { ...tx, totalAmountCents: overCents }),
+      ).toContain('totalAmountCents:max');
+      expect(await failedProps(UpdateTransactionDto, { totalAmountCents: overCents })).toContain(
+        'totalAmountCents:max',
       );
       expect(
         await failedProps(CreateTransactionDto, {
           ...tx,
-          items: [{ name: 'x', quantity: 1, unitPrice: over }],
+          items: [{ name: 'x', quantity: 1, unitPriceCents: overCents }],
         }),
-      ).toContain('items.0.unitPrice:max');
-      expect(await failedProps(CreateCardDto, { ...card, creditLimit: MAX_MONEY })).toEqual([]);
-      expect(await failedProps(CreateCardDto, { ...card, creditLimit: over })).toContain(
-        'creditLimit:max',
+      ).toContain('items.0.unitPriceCents:max');
+      const cardOk = { ...card, creditLimitCents: MAX_MONEY_CENTS };
+      expect(await failedProps(CreateCardDto, cardOk)).toEqual([]);
+      expect(
+        await failedProps(CreateCardDto, { ...card, creditLimitCents: MAX_MONEY_CENTS + 1 }),
+      ).toContain('creditLimitCents:max');
+      expect(await failedProps(UpdateCardDto, { creditLimitCents: MAX_MONEY_CENTS + 1 })).toContain(
+        'creditLimitCents:max',
       );
-      expect(await failedProps(UpdateCardDto, { creditLimit: over })).toContain('creditLimit:max');
       const split = { contactId: CONTACT_ID, transactionId: TX_ID };
-      expect(await failedProps(CreateSplitDto, { ...split, assignedAmount: MAX_MONEY })).toEqual(
-        [],
-      );
-      expect(await failedProps(CreateSplitDto, { ...split, assignedAmount: over })).toContain(
-        'assignedAmount:max',
-      );
+      expect(
+        await failedProps(CreateSplitDto, { ...split, assignedAmountCents: MAX_MONEY_CENTS }),
+      ).toEqual([]);
+      expect(
+        await failedProps(CreateSplitDto, { ...split, assignedAmountCents: overCents }),
+      ).toContain('assignedAmountCents:max');
     });
 
     it('assets: averagePrice e currentQuantity ≤ MAX_ASSET_DECIMAL', async () => {
@@ -184,7 +200,7 @@ describe('limites de tamanho nos DTOs', () => {
     it('item: quantity ≤ 10.000', async () => {
       const item = (quantity: number) => ({
         ...tx,
-        items: [{ name: 'x', quantity, unitPrice: 0 }],
+        items: [{ name: 'x', quantity, unitPriceCents: 0 }],
       });
       expect(await failedProps(CreateTransactionDto, item(10_000))).toEqual([]);
       expect(await failedProps(CreateTransactionDto, item(10_001))).toContain(

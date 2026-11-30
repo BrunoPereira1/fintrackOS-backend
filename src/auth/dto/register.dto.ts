@@ -21,7 +21,7 @@ export class RegisterDto {
   @MaxLength(100)
   displayName?: string;
 
-  @ApiProperty({ enum: DocumentType, example: 'cpf' })
+  @ApiProperty({ enum: DocumentType, enumName: 'DocumentType', example: 'cpf' })
   @IsEnum(DocumentType)
   documentType!: DocumentType;
 

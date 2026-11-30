@@ -1,6 +1,7 @@
 import { DataSourceOptions } from 'typeorm';
 import type { TlsOptions } from 'tls';
 import * as path from 'path';
+import { isDeployedEnv, resolveAppEnv } from './app-env';
 
 type LoggerOptions = NonNullable<DataSourceOptions['logging']>;
 
@@ -14,14 +15,13 @@ function parseBool(value: string | undefined): boolean | undefined {
 
 /**
  * TLS do Postgres:
- *  - `DB_SSL` (default: true em produção, false fora dela);
+ *  - `DB_SSL` (default: true em ambiente implantado — staging/homologation/production —, false em development);
  *  - `DB_SSL_CA`: certificado PEM da CA (aceita `\n` escapado, como FIREBASE_PRIVATE_KEY);
  *  - `DB_SSL_REJECT_UNAUTHORIZED` (default: true). `false` desativa a validação do certificado —
  *    escape documentado para provedores sem CA disponível; nunca é o padrão.
  */
 export function buildSslConfig(env: NodeJS.ProcessEnv): false | TlsOptions {
-  const isProduction = env.NODE_ENV === 'production';
-  const enabled = parseBool(env.DB_SSL) ?? isProduction;
+  const enabled = parseBool(env.DB_SSL) ?? isDeployedEnv(resolveAppEnv(env));
   if (!enabled) return false;
 
   const ssl: TlsOptions = {
@@ -71,9 +71,9 @@ export function buildPoolTimeouts(env: NodeJS.ProcessEnv): {
 }
 
 export function buildTypeOrmConfig(env: NodeJS.ProcessEnv): DataSourceOptions {
-  const isProduction = env.NODE_ENV === 'production';
+  const isDeployed = isDeployedEnv(resolveAppEnv(env));
 
-  if (isProduction && !env.DATABASE_URL && !env.DB_PASSWORD) {
+  if (isDeployed && !env.DATABASE_URL && !env.DB_PASSWORD) {
     throw new Error('Database credentials are missing. Set DATABASE_URL or DB_PASSWORD.');
   }
 

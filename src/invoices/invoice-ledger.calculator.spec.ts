@@ -2,7 +2,7 @@ import {
   acceptsInvoiceEntries,
   buildCardLedger,
   buildInvoiceView,
-  cardBalance,
+  cardBalanceCents,
   CardLedger,
   CardLedgerInput,
   closedInvoiceDatesToRecord,
@@ -273,7 +273,11 @@ describe('invoice-ledger.calculator', () => {
         remaining: 50,
         amountDue: 50,
       });
-      expect(cardBalance(l)).toEqual({ outstanding: 50, credit: 0, availableLimit: 950 });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 5000,
+        creditCents: 0,
+        availableLimitCents: 95000,
+      });
     });
 
     describe('pagamento parcial: o saldo rola e só aparece após o vencimento da anterior (D10)', () => {
@@ -304,7 +308,11 @@ describe('invoice-ledger.calculator', () => {
         payments: [pay('p', '2026-03', '150.00')],
       });
       expect(buildInvoiceView(l, '2026-03').status).toBe('paid');
-      expect(cardBalance(l)).toEqual({ outstanding: 0, credit: 50, availableLimit: 1000 });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 0,
+        creditCents: 5000,
+        availableLimitCents: 100000,
+      });
     });
 
     it('encargo lançado em fatura quitada fica descoberto sem despagar as parcelas', () => {
@@ -368,7 +376,7 @@ describe('invoice-ledger.calculator', () => {
         remainingAmount: 0,
       });
       expect(buildInvoiceView(l, '2026-04').status).toBe('paid');
-      expect(cardBalance(l).credit).toBe(20);
+      expect(cardBalanceCents(l).creditCents).toBe(2000);
     });
 
     it('pagamento lançado em fatura posterior quita a anterior em aberto (FIFO global)', () => {
@@ -397,12 +405,16 @@ describe('invoice-ledger.calculator', () => {
         status: 'paid',
         coveredAmount: 80,
       });
-      expect(cardBalance(after)).toMatchObject({ outstanding: 0, credit: 70 });
+      expect(cardBalanceCents(after)).toMatchObject({ outstandingCents: 0, creditCents: 7000 });
     });
 
     it('sem dívida após a exclusão, o valor vira crédito', () => {
       const l = ledger({ today: '2026-03-10', payments: [pay('p', '2026-03', '100.00')] });
-      expect(cardBalance(l)).toEqual({ outstanding: 0, credit: 100, availableLimit: 1000 });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 0,
+        creditCents: 10000,
+        availableLimitCents: 100000,
+      });
     });
 
     it.each([
@@ -650,7 +662,7 @@ describe('invoice-ledger.calculator', () => {
           coveredAmount: 0.01,
           remainingAmount: 33.33,
         });
-        expect(cardBalance(l).outstanding).toBe(33.33);
+        expect(cardBalanceCents(l).outstandingCents).toBe(3333);
       });
     });
 
@@ -729,7 +741,7 @@ describe('invoice-ledger.calculator', () => {
     });
   });
 
-  describe('cardBalance (D11)', () => {
+  describe('cardBalanceCents (D11)', () => {
     it('dívida acima do limite deixa o limite disponível negativo (fórmula da D11, sem piso)', () => {
       const l = buildCardLedger({
         card: { ...CARD, creditLimit: '100.00' },
@@ -738,17 +750,29 @@ describe('invoice-ledger.calculator', () => {
         charges: [],
         payments: [],
       });
-      expect(cardBalance(l)).toEqual({ outstanding: 150, credit: 0, availableLimit: -50 });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 15000,
+        creditCents: 0,
+        availableLimitCents: -5000,
+      });
     });
 
     it('limite disponível = limite − dívida em aberto', () => {
       const l = ledger({ today: '2026-03-10', installments: [inst('a', '2026-03', '300.00')] });
-      expect(cardBalance(l)).toEqual({ outstanding: 300, credit: 0, availableLimit: 700 });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 30000,
+        creditCents: 0,
+        availableLimitCents: 70000,
+      });
     });
 
     it('crédito não aumenta o limite disponível', () => {
       const l = ledger({ today: '2026-03-10', payments: [pay('p', '2026-03', '200.00')] });
-      expect(cardBalance(l)).toEqual({ outstanding: 0, credit: 200, availableLimit: 1000 });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 0,
+        creditCents: 20000,
+        availableLimitCents: 100000,
+      });
     });
 
     it.each([['0.00'], [0]])('creditLimit = %p → availableLimit null', (creditLimit) => {
@@ -759,7 +783,52 @@ describe('invoice-ledger.calculator', () => {
         charges: [],
         payments: [],
       });
-      expect(cardBalance(l)).toEqual({ outstanding: 10, credit: 0, availableLimit: null });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 1000,
+        creditCents: 0,
+        availableLimitCents: null,
+      });
+    });
+  });
+
+  describe('cardBalanceCents (D11, centavos exatos para a API)', () => {
+    it('centavos exatos com fração (sem piso no disponível)', () => {
+      const l = buildCardLedger({
+        card: { ...CARD, creditLimit: '100.00' },
+        today: '2026-03-10',
+        installments: [inst('a', '2026-03', '150.29')],
+        charges: [],
+        payments: [],
+      });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 15029,
+        creditCents: 0,
+        availableLimitCents: -5029,
+      });
+    });
+
+    it('crédito separado do limite', () => {
+      const l = ledger({ today: '2026-03-10', payments: [pay('p', '2026-03', '200.01')] });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 0,
+        creditCents: 20001,
+        availableLimitCents: 100000,
+      });
+    });
+
+    it('creditLimit = 0 → availableLimitCents null', () => {
+      const l = buildCardLedger({
+        card: { ...CARD, creditLimit: '0.00' },
+        today: '2026-03-10',
+        installments: [inst('a', '2026-03', '10.00')],
+        charges: [],
+        payments: [],
+      });
+      expect(cardBalanceCents(l)).toEqual({
+        outstandingCents: 1000,
+        creditCents: 0,
+        availableLimitCents: null,
+      });
     });
   });
 
@@ -1292,7 +1361,7 @@ describe('invoice-ledger.calculator', () => {
 
       // Σ remaining(todos os meses) == outstanding
       expect(views.reduce((acc, v) => acc + cents(v.remaining), 0)).toBe(l.outstandingCents);
-      expect(cents(cardBalance(l).outstanding)).toBe(l.outstandingCents);
+      expect(cardBalanceCents(l).outstandingCents).toBe(l.outstandingCents);
 
       // parte coberta é prefixo da ordem
       const firstOpen = l.items.findIndex((i) => i.remainingCents > 0);

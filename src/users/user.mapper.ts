@@ -6,7 +6,8 @@ export class UserMapper {
     return {
       id: user.id,
       email: user.email,
-      displayName: user.displayName,
+      // A coluna é anulável (legado/linha criada fora do findOrCreate); o contrato é string ("")
+      displayName: user.displayName ?? '',
       plan: user.plan,
       preferredLanguage: user.preferredLanguage,
       authProvider: user.authProvider,

@@ -11,6 +11,7 @@ import { buildTypeOrmConfig } from '../config';
       useFactory: (config: ConfigService) =>
         buildTypeOrmConfig({
           NODE_ENV: config.get('NODE_ENV'),
+          APP_ENV: config.get('APP_ENV'),
           DATABASE_URL: config.get('DATABASE_URL'),
           DB_HOST: config.get('DB_HOST'),
           DB_PORT: config.get('DB_PORT'),

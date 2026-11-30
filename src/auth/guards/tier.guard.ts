@@ -1,9 +1,9 @@
-import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
+import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { REQUIRES_TIER_KEY } from '../decorators/requires-tier.decorator';
 import { Plan } from '../../users/enums/plan.enum';
 import { hasRequiredPlan } from '../plan-access';
-import { ErrorMessages } from '../../common/constants/error-messages';
+import { planRequiredException } from '../../common/errors/error-codes';
 
 @Injectable()
 export class TierGuard implements CanActivate {
@@ -20,7 +20,7 @@ export class TierGuard implements CanActivate {
     const { user } = context.switchToHttp().getRequest<{ user: { plan?: Plan } }>();
 
     if (!hasRequiredPlan(user?.plan, requiredTier)) {
-      throw new ForbiddenException(ErrorMessages.PLAN_REQUIRED(requiredTier));
+      throw planRequiredException(requiredTier);
     }
 
     return true;

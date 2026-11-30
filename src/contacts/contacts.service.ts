@@ -12,14 +12,8 @@ import { CreateContactDto } from './dto/create-contact.dto';
 import { UpdateContactDto } from './dto/update-contact.dto';
 import { QueryContactsDto } from './dto/query-contacts.dto';
 import { ErrorMessages } from '../common/constants/error-messages';
+import { Paginated } from '../common/dto/paginated-response.dto';
 import { isForeignKeyViolation, isUniqueViolation } from '../common/db-errors';
-
-export interface PaginatedContacts {
-  data: Contact[];
-  total: number;
-  page: number;
-  limit: number;
-}
 
 const UQ_EMAIL = 'UQ_contacts_user_email';
 const FK_SPLITS = 'FK_cost_splits_contact';
@@ -66,7 +60,7 @@ export class ContactsService {
     return saved;
   }
 
-  async findAll(userId: string, query: QueryContactsDto): Promise<PaginatedContacts> {
+  async findAll(userId: string, query: QueryContactsDto): Promise<Paginated<Contact>> {
     const { page, limit } = query;
     const search = query.search?.trim();
 

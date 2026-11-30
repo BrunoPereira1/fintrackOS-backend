@@ -63,12 +63,30 @@ describe('buildReceivables', () => {
       contactId: 'c-ana',
       name: 'Ana',
       email: 'ana@x.com',
-      pending: 0.03,
-      paid: 33.33,
+      pendingCents: 3,
+      paidCents: 3333,
       pendingCount: 2,
       oldestPendingDate: '2026-03-01',
     });
-    expect(result.totals).toEqual({ pending: 0.03, paid: 33.33 });
+    expect(result.totals).toEqual({ pendingCents: 3, paidCents: 3333 });
+    expect(result.contacts[0].splits.map((s) => s.amountCents)).toEqual([1, 2, 3333]);
+  });
+
+  it('centavos exatos de decimais com arredondamento binário (0.29, 1234567.89) e sem reais', () => {
+    const result = buildReceivables({
+      ...noLedger,
+      status: 'all',
+      splits: [
+        split({ splitId: 'a', assignedAmount: '0.29' }),
+        split({ splitId: 'b', assignedAmount: '1234567.89', status: SplitStatus.PAID }),
+      ],
+      installments: [],
+    });
+    expect(result.totals).toEqual({ pendingCents: 29, paidCents: 123456789 });
+    expect(result.contacts[0].splits.map((s) => s.amountCents)).toEqual([29, 123456789]);
+    expect(result.contacts[0]).not.toHaveProperty('pending');
+    expect(result.contacts[0]).not.toHaveProperty('paid');
+    expect(result.contacts[0].splits[0]).not.toHaveProperty('amount');
   });
 
   it('filtro pending (padrão): só contatos com pendência e só splits pendentes na lista', () => {
@@ -86,8 +104,8 @@ describe('buildReceivables', () => {
     expect(result.contacts.map((c) => c.contactId)).toEqual(['c-ana']);
     expect(result.contacts[0].splits.map((s) => s.splitId)).toEqual(['a']);
     // somas do contato são históricas, independem do filtro da lista
-    expect(result.contacts[0]).toMatchObject({ pending: 20, paid: 5 });
-    expect(result.totals).toEqual({ pending: 20, paid: 5 });
+    expect(result.contacts[0]).toMatchObject({ pendingCents: 2000, paidCents: 500 });
+    expect(result.totals).toEqual({ pendingCents: 2000, paidCents: 500 });
   });
 
   it('filtro paid: contatos com algum split pago e lista só com pagos (com paidAt)', () => {
@@ -173,7 +191,7 @@ describe('buildReceivables', () => {
     });
 
     const [card, pix] = result.contacts[0].splits;
-    expect(card.amount).toBe(600); // valor cheio, sem pro-rata
+    expect(card.amountCents).toBe(60000); // valor cheio, sem pro-rata
     expect(card.installments).toEqual({
       total: 4,
       paid: 1,
@@ -227,7 +245,7 @@ describe('buildReceivables', () => {
         installments: [],
       }),
     ).toEqual({
-      totals: { pending: 0, paid: 0 },
+      totals: { pendingCents: 0, paidCents: 0 },
       contacts: [],
     });
   });

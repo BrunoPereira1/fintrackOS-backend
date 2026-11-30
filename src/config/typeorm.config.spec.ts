@@ -18,36 +18,67 @@ describe('buildTypeOrmConfig', () => {
     });
 
     it('liga em produção validando o certificado por padrão', () => {
-      expect(build({ NODE_ENV: 'production', DB_PASSWORD: 'x' }).ssl).toEqual({
+      expect(
+        build({ NODE_ENV: 'production', APP_ENV: 'production', DB_PASSWORD: 'x' }).ssl,
+      ).toEqual({
         rejectUnauthorized: true,
       });
     });
 
     it('DB_SSL=false desliga em produção; DB_SSL=true liga em dev', () => {
-      expect(build({ NODE_ENV: 'production', DB_PASSWORD: 'x', DB_SSL: 'false' }).ssl).toBe(false);
+      expect(
+        build({ NODE_ENV: 'production', APP_ENV: 'production', DB_PASSWORD: 'x', DB_SSL: 'false' })
+          .ssl,
+      ).toBe(false);
       expect(build({ NODE_ENV: 'development', DB_SSL: 'true' }).ssl).toEqual({
         rejectUnauthorized: true,
       });
     });
 
     it('usa DB_SSL_CA convertendo \\n escapado em quebra de linha', () => {
-      const ssl = build({ NODE_ENV: 'production', DB_PASSWORD: 'x', DB_SSL_CA: PEM_ESCAPED })
-        .ssl as { ca: string; rejectUnauthorized: boolean };
+      const ssl = build({
+        NODE_ENV: 'production',
+        APP_ENV: 'production',
+        DB_PASSWORD: 'x',
+        DB_SSL_CA: PEM_ESCAPED,
+      }).ssl as { ca: string; rejectUnauthorized: boolean };
       expect(ssl.ca).toBe(PEM);
       expect(ssl.rejectUnauthorized).toBe(true);
     });
 
     it('permite desativar a validação apenas com DB_SSL_REJECT_UNAUTHORIZED=false explícito', () => {
       expect(
-        build({ NODE_ENV: 'production', DB_PASSWORD: 'x', DB_SSL_REJECT_UNAUTHORIZED: 'false' })
-          .ssl,
+        build({
+          NODE_ENV: 'production',
+          APP_ENV: 'production',
+          DB_PASSWORD: 'x',
+          DB_SSL_REJECT_UNAUTHORIZED: 'false',
+        }).ssl,
       ).toEqual({ rejectUnauthorized: false });
     });
 
     it('rejeita valor booleano inválido', () => {
-      expect(() => build({ NODE_ENV: 'production', DB_PASSWORD: 'x', DB_SSL: 'talvez' })).toThrow(
-        /Invalid boolean/,
-      );
+      expect(() =>
+        build({
+          NODE_ENV: 'production',
+          APP_ENV: 'production',
+          DB_PASSWORD: 'x',
+          DB_SSL: 'talvez',
+        }),
+      ).toThrow(/Invalid boolean/);
+    });
+  });
+
+  describe('ambientes implantados (APP_ENV)', () => {
+    it('staging sem DB_SSL liga SSL', () => {
+      expect(build({ APP_ENV: 'staging', DB_PASSWORD: 'x' }).ssl).toEqual({
+        rejectUnauthorized: true,
+      });
+    });
+
+    it('homologation sem senha lança; staging sem senha lança', () => {
+      expect(() => build({ APP_ENV: 'homologation' })).toThrow(/DATABASE_URL or DB_PASSWORD/);
+      expect(() => build({ APP_ENV: 'staging' })).toThrow(/DATABASE_URL or DB_PASSWORD/);
     });
   });
 
@@ -57,12 +88,18 @@ describe('buildTypeOrmConfig', () => {
     });
 
     it('falha em produção sem DB_PASSWORD nem DATABASE_URL', () => {
-      expect(() => build({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL or DB_PASSWORD/);
+      expect(() => build({ NODE_ENV: 'production', APP_ENV: 'production' })).toThrow(
+        /DATABASE_URL or DB_PASSWORD/,
+      );
     });
 
     it('aceita DATABASE_URL em produção sem DB_PASSWORD', () => {
       expect(() =>
-        build({ NODE_ENV: 'production', DATABASE_URL: 'postgres://u:p@db:5432/x' }),
+        build({
+          NODE_ENV: 'production',
+          APP_ENV: 'production',
+          DATABASE_URL: 'postgres://u:p@db:5432/x',
+        }),
       ).not.toThrow();
     });
   });
@@ -70,10 +107,9 @@ describe('buildTypeOrmConfig', () => {
   describe('logging', () => {
     it('registra só erros e avisos por padrão (sem queries/parâmetros)', () => {
       expect(build({ NODE_ENV: 'development' }).logging).toEqual(['error', 'warn']);
-      expect(build({ NODE_ENV: 'production', DB_PASSWORD: 'x' }).logging).toEqual([
-        'error',
-        'warn',
-      ]);
+      expect(
+        build({ NODE_ENV: 'production', APP_ENV: 'production', DB_PASSWORD: 'x' }).logging,
+      ).toEqual(['error', 'warn']);
     });
 
     it('DB_LOGGING=true habilita log completo', () => {

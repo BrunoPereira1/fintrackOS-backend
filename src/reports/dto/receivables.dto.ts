@@ -1,11 +1,17 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { ReceivablesStatusFilter } from '../receivables.calculator';
+import { SplitStatus } from '../../splits/split-status.enum';
+import { ApiCentsProperty } from '../../common/decorators/api-cents-property.decorator';
 
 const STATUS_FILTERS: ReceivablesStatusFilter[] = ['pending', 'paid', 'all'];
 
 export class ReceivablesQueryDto {
-  @ApiPropertyOptional({ enum: STATUS_FILTERS, default: 'pending' })
+  @ApiPropertyOptional({
+    enum: STATUS_FILTERS,
+    enumName: 'ReceivablesStatusFilter',
+    default: 'pending',
+  })
   @IsOptional()
   @IsIn(STATUS_FILTERS)
   status: ReceivablesStatusFilter = 'pending';
@@ -18,13 +24,15 @@ export class ReceivablesQueryDto {
 
 /** Progresso pelo status derivado do razão (paga = totalmente coberta); órfã: gravado (D18). */
 export class InstallmentProgressDto {
-  @ApiProperty({ example: 6 }) total!: number;
-  @ApiProperty({ example: 2, description: 'Parcelas totalmente cobertas' }) paid!: number;
-  @ApiProperty({ example: 4, description: 'Parcelas não totalmente cobertas' })
+  @ApiProperty({ type: 'integer', example: 6 }) total!: number;
+  @ApiProperty({ type: 'integer', example: 2, description: 'Parcelas totalmente cobertas' })
+  paid!: number;
+  @ApiProperty({ type: 'integer', example: 4, description: 'Parcelas não totalmente cobertas' })
   remaining!: number;
   @ApiProperty({
     nullable: true,
     type: String,
+    format: 'date',
     example: '2026-04-05',
     description: 'Menor vencimento entre as não totalmente cobertas',
   })
@@ -32,13 +40,18 @@ export class InstallmentProgressDto {
 }
 
 export class ReceivableSplitDto {
-  @ApiProperty() splitId!: string;
-  @ApiProperty() transactionId!: string;
+  @ApiProperty({ format: 'uuid' }) splitId!: string;
+  @ApiProperty({ format: 'uuid' }) transactionId!: string;
   @ApiProperty() description!: string;
-  @ApiProperty({ example: '2026-03-01' }) transactionDate!: string;
-  @ApiProperty({ example: 600, description: 'Valor cheio do split' }) amount!: number;
-  @ApiProperty({ enum: ['pending', 'paid'] }) status!: string;
-  @ApiProperty({ nullable: true, type: String, example: '2026-03-10T12:00:00.000Z' })
+  @ApiProperty({ example: '2026-03-01', format: 'date' }) transactionDate!: string;
+  @ApiCentsProperty(60000, 'Valor cheio do split em centavos') amountCents!: number;
+  @ApiProperty({ enum: SplitStatus, enumName: 'SplitStatus' }) status!: SplitStatus;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'date-time',
+    example: '2026-03-10T12:00:00.000Z',
+  })
   paidAt!: string | null;
   @ApiProperty({
     nullable: true,
@@ -49,21 +62,21 @@ export class ReceivableSplitDto {
 }
 
 export class ReceivableContactDto {
-  @ApiProperty() contactId!: string;
+  @ApiProperty({ format: 'uuid' }) contactId!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ nullable: true, type: String }) email!: string | null;
-  @ApiProperty({ example: 150.5, description: 'Σ splits pendentes (histórico)' }) pending!: number;
-  @ApiProperty({ example: 40, description: 'Σ splits pagos (histórico)' }) paid!: number;
-  @ApiProperty({ example: 3 }) pendingCount!: number;
-  @ApiProperty({ nullable: true, type: String, example: '2026-01-15' })
+  @ApiCentsProperty(15050, 'Σ splits pendentes (histórico), em centavos') pendingCents!: number;
+  @ApiCentsProperty(4000, 'Σ splits pagos (histórico), em centavos') paidCents!: number;
+  @ApiProperty({ type: 'integer', example: 3 }) pendingCount!: number;
+  @ApiProperty({ nullable: true, type: String, format: 'date', example: '2026-01-15' })
   oldestPendingDate!: string | null;
   @ApiProperty({ type: [ReceivableSplitDto], description: 'Splits conforme o filtro de status' })
   splits!: ReceivableSplitDto[];
 }
 
 export class ReceivablesTotalsDto {
-  @ApiProperty() pending!: number;
-  @ApiProperty() paid!: number;
+  @ApiCentsProperty(15050, 'Σ pendente dos contatos listados') pendingCents!: number;
+  @ApiCentsProperty(4000, 'Σ pago dos contatos listados') paidCents!: number;
 }
 
 export class ReceivablesResponseDto {

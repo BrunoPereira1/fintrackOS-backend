@@ -90,6 +90,7 @@ import {
     ReportsModule,
     HealthModule,
   ],
+  // Filtros globais (ex.: DeletedUserFilter) são registrados em um único lugar: `configureApp`.
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}

@@ -28,6 +28,9 @@ RUN npm ci --omit=dev --prefer-offline
 
 # ── Production ────────────────────────────────────────────────
 FROM base AS production
+# NODE_ENV=production em toda imagem implantada. O orquestrador PRECISA injetar APP_ENV
+# (staging | homologation | production): sem ele o boot falha (resolveAppEnv); APP_ENV=development
+# sobe sem o endurecimento de ambiente implantado (só um aviso no log; validate-env.sh reprova).
 ENV NODE_ENV=production
 
 COPY --from=prod-deps /app/node_modules ./node_modules

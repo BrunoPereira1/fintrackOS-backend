@@ -5,7 +5,9 @@
     "notFound": "Recurso no encontrado",
     "internalError": "Error interno del servidor",
     "planRequired": "Esta función requiere el plan {plan}",
-    "documentUnavailable": "Este documento no se puede utilizar"
+    "documentUnavailable": "Este documento no se puede utilizar",
+    "reauthRequired": "Inicia sesión de nuevo para confirmar esta acción",
+    "accountDeletionConfirmation": "Escribe EXCLUIR para confirmar la eliminación de la cuenta"
   },
   "success": {
     "created": "Creado exitosamente",

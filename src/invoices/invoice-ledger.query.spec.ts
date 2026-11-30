@@ -1,6 +1,6 @@
 import { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../common/clock';
-import { cardBalance, invoiceDatesOf } from './invoice-ledger.calculator';
+import { cardBalanceCents, invoiceDatesOf } from './invoice-ledger.calculator';
 import { InvoiceLedgerQuery } from './invoice-ledger.query';
 
 const USER_ID = 'user-uuid-1';
@@ -88,11 +88,15 @@ describe('InvoiceLedgerQuery', () => {
     expect([...ledgers.keys()]).toEqual([CARD_A, CARD_B]);
     const a = ledgers.get(CARD_A)!;
     expect(a.today).toBe('2026-03-01');
-    expect(cardBalance(a)).toEqual({ outstanding: 80, credit: 0, availableLimit: 920 });
-    expect(cardBalance(ledgers.get(CARD_B)!)).toEqual({
-      outstanding: 0,
-      credit: 30,
-      availableLimit: null,
+    expect(cardBalanceCents(a)).toEqual({
+      outstandingCents: 8000,
+      creditCents: 0,
+      availableLimitCents: 92000,
+    });
+    expect(cardBalanceCents(ledgers.get(CARD_B)!)).toEqual({
+      outstandingCents: 0,
+      creditCents: 3000,
+      availableLimitCents: null,
     });
   });
 
@@ -135,7 +139,11 @@ describe('InvoiceLedgerQuery', () => {
     const ds = { query: fakeQuery({ cards: [card(CARD_A)] }) } as unknown as DataSource;
     const ledger = (await new InvoiceLedgerQuery(ds, clock).loadLedgers(USER_ID)).get(CARD_A)!;
     expect(ledger.items).toEqual([]);
-    expect(cardBalance(ledger)).toEqual({ outstanding: 0, credit: 0, availableLimit: 1000 });
+    expect(cardBalanceCents(ledger)).toEqual({
+      outstandingCents: 0,
+      creditCents: 0,
+      availableLimitCents: 100000,
+    });
   });
 
   it('usa o EntityManager informado (mesma transação) e repassa o filtro de cartões', async () => {

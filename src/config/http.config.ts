@@ -1,3 +1,5 @@
+import { resolveAppEnv } from './app-env';
+
 /**
  * Valor para `app.set('trust proxy', ...)` a partir de `TRUST_PROXY`.
  *  - vazio/`false` → desligado (default; req.ip = IP do socket);
@@ -13,8 +15,14 @@ export function parseTrustProxy(value: string | undefined): boolean | number | s
   return raw;
 }
 
-/** Swagger fica fora em produção, salvo `SWAGGER_ENABLED=true` explícito. */
+/**
+ * Swagger (`/docs`): padrão ligado em development/staging/homologation e desligado em production
+ * (C18). `SWAGGER_ENABLED` explícito vence em qualquer ambiente: `true` liga, `false` desliga;
+ * vazio/outro valor → padrão.
+ */
 export function isSwaggerEnabled(env: NodeJS.ProcessEnv): boolean {
-  if (env.SWAGGER_ENABLED?.trim().toLowerCase() === 'true') return true;
-  return env.NODE_ENV !== 'production';
+  const flag = env.SWAGGER_ENABLED?.trim().toLowerCase();
+  if (flag === 'true') return true;
+  if (flag === 'false') return false;
+  return resolveAppEnv(env) !== 'production';
 }

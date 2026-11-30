@@ -1,4 +1,24 @@
-import { splitCents, sumCents, toCents } from './money';
+import { centsToDecimalNumber, splitCents, sumCents, toCents } from './money';
+import { MAX_MONEY_CENTS } from './money-limits';
+
+describe('centsToDecimalNumber (centavos da API → number decimal da coluna)', () => {
+  it.each([
+    [1250, 12.5],
+    [1, 0.01],
+    [29, 0.29],
+    [0, 0],
+    [123456789, 1234567.89],
+    [MAX_MONEY_CENTS, 9999999999.99],
+  ])('%i → %d, e volta exato por toCents', (cents, decimal) => {
+    expect(centsToDecimalNumber(cents)).toBe(decimal);
+    expect(toCents(centsToDecimalNumber(cents))).toBe(cents);
+  });
+
+  it('rejeita valor que não é inteiro seguro (nunca cents / 100 silencioso)', () => {
+    expect(() => centsToDecimalNumber(12.5)).toThrow(RangeError);
+    expect(() => centsToDecimalNumber(NaN)).toThrow(RangeError);
+  });
+});
 
 describe('money', () => {
   it('converte número e string decimal do Postgres para centavos', () => {

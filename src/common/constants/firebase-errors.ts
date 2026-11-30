@@ -4,6 +4,7 @@ export const FirebaseAdminError = {
   INVALID_PASSWORD: 'auth/invalid-password',
   ID_TOKEN_REVOKED: 'auth/id-token-revoked',
   USER_DISABLED: 'auth/user-disabled',
+  USER_NOT_FOUND: 'auth/user-not-found',
   // Transitórios: o SDK não conseguiu falar com o Google (rede, timeout, erro interno)
   NETWORK_ERROR: 'app/network-error',
   NETWORK_TIMEOUT: 'app/network-timeout',
@@ -31,14 +32,3 @@ export function isFirebaseAdminTransientError(err: unknown): boolean {
   if (FIREBASE_ADMIN_TRANSIENT_CODES.has(code)) return true;
   return /^E[A-Z0-9_]+$/.test(code);
 }
-
-/** Firebase REST API error message fragments (Identity Toolkit) */
-export const FirebaseRestError = {
-  EMAIL_NOT_FOUND: 'EMAIL_NOT_FOUND',
-  INVALID_PASSWORD: 'INVALID_PASSWORD',
-  INVALID_LOGIN_CREDENTIALS: 'INVALID_LOGIN_CREDENTIALS',
-  USER_DISABLED: 'USER_DISABLED',
-  EXPIRED_OOB_CODE: 'EXPIRED_OOB_CODE',
-  INVALID_OOB_CODE: 'INVALID_OOB_CODE',
-  WEAK_PASSWORD: 'WEAK_PASSWORD',
-} as const;

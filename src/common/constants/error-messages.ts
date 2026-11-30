@@ -14,6 +14,8 @@ export const ErrorMessages = {
   // Genéricas de propósito: não revelam se o token expirou, foi revogado ou a conta desativada
   MISSING_TOKEN: 'Missing or malformed authorization header',
   INVALID_TOKEN: 'Invalid or expired token',
+  REAUTH_REQUIRED: 'Please sign in again to confirm this action',
+  ACCOUNT_DELETION_CONFIRMATION: 'Type EXCLUIR to confirm the account deletion',
   LOGOUT_FAILED: 'Could not complete logout, please try again',
   PLAN_REQUIRED: (plan: string) => `This feature requires the ${plan} plan`,
   // Genérica de propósito: não revela se o documento já pertence a outra conta
@@ -46,15 +48,8 @@ export const ErrorMessages = {
   AUTH_PROVIDER_UNAVAILABLE: 'Authentication service is temporarily unavailable, please try again',
   // Rate limit sem storage (Redis) em rotas fail-closed
   RATE_LIMIT_UNAVAILABLE: 'Service temporarily unavailable, please try again',
-  // Genéricas de propósito: mesma resposta para e-mail inexistente, senha errada ou conta desativada
-  INVALID_CREDENTIALS: 'Invalid email or password',
-  AUTH_FAILED: 'Authentication failed',
   EMAIL_ALREADY_REGISTERED: 'Email already registered',
   INVALID_PASSWORD_POLICY: 'Invalid password: at least 6 characters required',
-  RESET_LINK_EXPIRED: 'The reset link has expired, please request a new one',
-  RESET_LINK_INVALID: 'Invalid or already used reset link',
-  WEAK_PASSWORD: 'The new password does not meet the minimum requirements',
-  PASSWORD_RESET_FAILED: 'Could not reset the password',
   // Forma de pagamento
   CARD_REQUIRES_CREDIT_CARD_METHOD:
     'A transaction with cardId must use the credit_card payment method',

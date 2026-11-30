@@ -10,6 +10,7 @@ import {
   InvoiceChargeResponseDto,
   InvoicePaymentResponseDto,
 } from '../invoices/dto/invoice-entry-response.dto';
+import { InvoiceChargeMapper, InvoicePaymentMapper } from '../invoices/invoice-entry.mapper';
 
 /**
  * Pagamentos e encargos de fatura (D2, D3, D7–D9): orquestra `transação de banco → trava do
@@ -33,7 +34,7 @@ export class CardInvoicesService {
     const saved = await this.withLockedCard(cardId, userId, (em, card) =>
       this.entries.addPayment(em, card, month, dto),
     );
-    return InvoicePaymentResponseDto.from(saved);
+    return InvoicePaymentMapper.toDto(saved);
   }
 
   removePayment(cardId: string, userId: string, month: string, id: string): Promise<void> {
@@ -51,7 +52,7 @@ export class CardInvoicesService {
     const saved = await this.withLockedCard(cardId, userId, (em, card) =>
       this.entries.addCharge(em, card, month, dto),
     );
-    return InvoiceChargeResponseDto.from(saved);
+    return InvoiceChargeMapper.toDto(saved);
   }
 
   removeCharge(cardId: string, userId: string, month: string, id: string): Promise<void> {

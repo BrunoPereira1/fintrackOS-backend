@@ -1,11 +1,21 @@
 import { INestApplication } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
+import { ApiErrorResponseDto } from '../common/errors/api-error-response.dto';
 
-export function setupSwagger(app: INestApplication): void {
+/** `CardsController.findAll` → `Cards_findAll` (C11: estável e único por operação). */
+export const openApiOperationId = (controllerKey: string, methodKey: string): string =>
+  `${controllerKey.replace(/Controller$/, '')}_${methodKey}`;
+
+/**
+ * Documento OpenAPI da API, usado pelo `/docs` e pelo `npm run openapi:export` (C11). A app já
+ * deve ter passado por `configureApp` para os paths saírem com `/v1`.
+ */
+export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
     .setTitle('FinTrack OS API')
     .setDescription('FinTrack OS Pro Edition — REST API')
     .setVersion('1.0')
+    .addServer('/')
     .addBearerAuth(
       {
         type: 'http',
@@ -28,8 +38,36 @@ export function setupSwagger(app: INestApplication): void {
     .addTag('health', 'Health checks (liveness/readiness)')
     .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document, {
+  return nullableRefsAsAllOf(
+    SwaggerModule.createDocument(app, config, {
+      operationIdFactory: openApiOperationId,
+      // Corpo de erro do contrato (C2), referenciado pelos `@Api*Response` dos controllers.
+      extraModels: [ApiErrorResponseDto],
+    }),
+  );
+}
+
+/**
+ * Enum anulável com `enumName` sai do @nestjs/swagger 7 como `{ $ref, nullable: true }`, mas o
+ * OpenAPI 3.0 ignora irmãos de `$ref` (o `null` some para geradores de cliente). Reescreve para
+ * `{ allOf: [{ $ref }], nullable: true }`, a mesma forma que o Nest usa para classe anulável.
+ */
+export function nullableRefsAsAllOf(document: OpenAPIObject): OpenAPIObject {
+  for (const schema of Object.values(document.components?.schemas ?? {})) {
+    const properties = (schema as { properties?: Record<string, Record<string, unknown>> })
+      .properties;
+    if (!properties) continue;
+    for (const [key, property] of Object.entries(properties)) {
+      if (typeof property.$ref !== 'string' || property.nullable !== true) continue;
+      const { $ref, ...rest } = property;
+      properties[key] = { allOf: [{ $ref }], ...rest };
+    }
+  }
+  return document;
+}
+
+export function setupSwagger(app: INestApplication): void {
+  SwaggerModule.setup('docs', app, buildOpenApiDocument(app), {
     swaggerOptions: {
       persistAuthorization: true,
     },

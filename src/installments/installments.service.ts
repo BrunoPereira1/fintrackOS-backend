@@ -9,7 +9,7 @@ import { EntityManager, Repository } from 'typeorm';
 import { Installment, InstallmentStatus } from './entities/installment.entity';
 import { UpdateInstallmentDto } from './dto/update-installment.dto';
 import { QueryInstallmentsDto } from './dto/query-installments.dto';
-import { InstallmentResponseDto } from './dto/installment-response.dto';
+import { InstallmentView } from './installment.mapper';
 import {
   listingCoverage,
   mergeInstallmentStates,
@@ -111,7 +111,7 @@ export class InstallmentsService {
   async findAll(
     userId: string,
     query: QueryInstallmentsDto,
-  ): Promise<PaginatedResult<InstallmentResponseDto>> {
+  ): Promise<PaginatedResult<InstallmentView>> {
     const { page, limit, status, dateFrom, dateTo, cardId } = query;
     const today = this.clock.today();
 
@@ -166,7 +166,7 @@ export class InstallmentsService {
   }
 
   /** Parcela do usuário com status derivado (404 se não existir ou for de outro usuário). */
-  async findOne(id: string, userId: string): Promise<InstallmentResponseDto> {
+  async findOne(id: string, userId: string): Promise<InstallmentView> {
     // Parcela e razão no mesmo snapshot (como a listagem e os relatórios)
     return this.installmentsRepo.manager.transaction('REPEATABLE READ', async (em) => {
       const row = await this.findRow(em, id, userId);
@@ -178,11 +178,7 @@ export class InstallmentsService {
    * Marca paga/pendente **só parcela órfã legada** (transação sem cartão — D18/C6). Parcela de
    * cartão → 422: o pagamento é da fatura (D4).
    */
-  async update(
-    id: string,
-    userId: string,
-    dto: UpdateInstallmentDto,
-  ): Promise<InstallmentResponseDto> {
+  async update(id: string, userId: string, dto: UpdateInstallmentDto): Promise<InstallmentView> {
     const row = await this.findRow(this.installmentsRepo.manager, id, userId);
     if (row.cardId !== null) {
       throw new UnprocessableEntityException(ErrorMessages.CARD_INSTALLMENT_PAID_VIA_INVOICE);
@@ -273,7 +269,8 @@ export class InstallmentsService {
   }
 }
 
-function toResponse(row: InstallmentRow, state: LedgerItemState): InstallmentResponseDto {
+/** Visão interna em reais (cálculo inalterado); `InstallmentMapper.toDto` converte para centavos. */
+function toResponse(row: InstallmentRow, state: LedgerItemState): InstallmentView {
   return {
     id: row.id,
     number: row.number,

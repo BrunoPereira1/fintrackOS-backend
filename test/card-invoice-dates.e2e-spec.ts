@@ -29,6 +29,7 @@ import { CardInvoiceDatesService } from '../src/invoices/card-invoice-dates.serv
 import { CardInvoiceDate } from '../src/invoices/entities/card-invoice-date.entity';
 import { User } from '../src/users/entities/user.entity';
 import { Plan } from '../src/users/enums/plan.enum';
+import { toCents } from '../src/common/money';
 
 /**
  * D31/D32 contra o Postgres real: fatura fechada não reabre quando os dias do cartão mudam.
@@ -63,7 +64,7 @@ describe('D31/D32: datas gravadas por fatura (e2e, banco real)', () => {
   const buy = (card: CreditCard, date: string, totalAmount = 100, installmentsCount?: number) =>
     transactions.create(user.id, Plan.PREMIUM, {
       description: 'Compra e2e',
-      totalAmount,
+      totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
       date,
       type: TransactionType.VARIABLE,
       cardId: card.id,
@@ -132,7 +133,7 @@ describe('D31/D32: datas gravadas por fatura (e2e, banco real)', () => {
       const card = await newCard();
       await buy(card, '2026-11-10'); // 2026-12 (fecha 25/11 — fechada)
       await buy(card, '2026-11-26'); // 2027-01 (fecha 25/12 — aberta)
-      await cardInvoices.addCharge(card.id, user.id, '2026-10', { amount: 5 }); // fechada
+      await cardInvoices.addCharge(card.id, user.id, '2026-10', { amountCents: 500 }); // fechada
 
       await changeDays(card);
 
@@ -226,18 +227,18 @@ describe('D31/D32: datas gravadas por fatura (e2e, banco real)', () => {
       await transactions.remove(tx.id, user.id); // 2026-12 fica vazia: só a gravação a mantém fechada
 
       await expect(
-        cardInvoices.addPayment(card.id, user.id, '2027-01', { amount: 10 }),
+        cardInvoices.addPayment(card.id, user.id, '2027-01', { amountCents: 1000 }),
       ).resolves.toMatchObject({ invoiceMonth: '2027-01' });
       await expect(
-        cardInvoices.addPayment(card.id, user.id, '2026-12', { amount: 10 }),
+        cardInvoices.addPayment(card.id, user.id, '2026-12', { amountCents: 1000 }),
       ).resolves.toMatchObject({ invoiceMonth: '2026-12' });
       await expect(
-        cardInvoices.addPayment(card.id, user.id, '2027-02', { amount: 10 }),
+        cardInvoices.addPayment(card.id, user.id, '2027-02', { amountCents: 1000 }),
       ).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.INVOICE_NOT_ACCEPTING_ENTRIES),
       );
       await expect(
-        cardInvoices.addCharge(card.id, user.id, '2026-12', { amount: 1 }),
+        cardInvoices.addCharge(card.id, user.id, '2026-12', { amountCents: 100 }),
       ).resolves.toBeDefined();
     });
 
@@ -285,7 +286,7 @@ describe('D31/D32: datas gravadas por fatura (e2e, banco real)', () => {
       const ledger = await ledgers.loadLedger(user.id, card.id, undefined, today);
       expect(currentOpenInvoiceMonth(ledger!)).toBe('2027-01');
       await expect(
-        cardInvoices.addPayment(card.id, user.id, '2027-01', { amount: 10 }),
+        cardInvoices.addPayment(card.id, user.id, '2027-01', { amountCents: 1000 }),
       ).resolves.toMatchObject({ invoiceMonth: '2027-01' });
 
       // D33: compra de 26/11 — 2026-11 e 2026-12 gravadas e fechadas → 2027-01 (vence 28/01)
@@ -358,7 +359,7 @@ describe('D31/D32: datas gravadas por fatura (e2e, banco real)', () => {
         // compra do outro em 27/11 entra na 2026-12 dele (aberta), não é empurrada pela gravação
         const tx = await transactions.create(other.id, Plan.PREMIUM, {
           description: 'Compra e2e',
-          totalAmount: 10,
+          totalAmountCents: 1000,
           date: '2026-11-27',
           type: TransactionType.VARIABLE,
           cardId: theirs.id,

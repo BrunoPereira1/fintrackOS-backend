@@ -21,6 +21,7 @@ import { CardsModule } from '../src/cards/cards.module';
 import { CardInvoicesService } from '../src/cards/card-invoices.service';
 import { User } from '../src/users/entities/user.entity';
 import { Plan } from '../src/users/enums/plan.enum';
+import { toCents } from '../src/common/money';
 
 /**
  * "Quem me deve" contra o Postgres real: joins splits × contatos × transações × parcelas,
@@ -88,7 +89,7 @@ describe('Quem me deve (e2e, banco real)', () => {
     const buy = (userId: string, totalAmount: number, date: string, cardId?: string, n?: number) =>
       tx.create(userId, Plan.PREMIUM, {
         description: `Compra ${date}`,
-        totalAmount,
+        totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
         date,
         type: TransactionType.VARIABLE,
         cardId,
@@ -101,7 +102,7 @@ describe('Quem me deve (e2e, banco real)', () => {
     await splits.create(user.id, {
       transactionId: cardTx.id,
       contactId: ana.id,
-      assignedAmount: 600,
+      assignedAmountCents: 60000,
     });
 
     // Pix de R$ 100 em 01/03: Ana deve 33.33, Bruno 33.33 (pago)
@@ -109,12 +110,12 @@ describe('Quem me deve (e2e, banco real)', () => {
     await splits.create(user.id, {
       transactionId: pix.id,
       contactId: ana.id,
-      assignedAmount: 33.33,
+      assignedAmountCents: 3333,
     });
     const brunoSplit = await splits.create(user.id, {
       transactionId: pix.id,
       contactId: bruno.id,
-      assignedAmount: 33.33,
+      assignedAmountCents: 3333,
     });
     await splits.update(brunoSplit.id, user.id, { status: SplitStatus.PAID });
 
@@ -123,14 +124,14 @@ describe('Quem me deve (e2e, banco real)', () => {
     await splits.create(otherUser.id, {
       transactionId: otherPix.id,
       contactId: otherContact.id,
-      assignedAmount: 999,
+      assignedAmountCents: 99900,
     });
 
     // Primeira parcela da compra no cartão paga pela fatura (FIFO); o status gravado é ignorado
     cardId = card.id;
     await moduleRef
       .get(CardInvoicesService)
-      .addPayment(card.id, user.id, '2026-02', { amount: 200, paidOn: '2026-02-05' });
+      .addPayment(card.id, user.id, '2026-02', { amountCents: 20000, paidOn: '2026-02-05' });
     await db
       .getRepository(Installment)
       .update({ transactionId: cardTx.id, number: 3 }, { status: InstallmentStatus.PAID });
@@ -144,22 +145,22 @@ describe('Quem me deve (e2e, banco real)', () => {
   it('padrão (pending): só quem deve, valor cheio do parcelado e situação das parcelas', async () => {
     const result = await reports.getReceivables(user.id, { status: 'pending' });
 
-    expect(result.totals).toEqual({ pending: 633.33, paid: 0 });
+    expect(result.totals).toEqual({ pendingCents: 63333, paidCents: 0 });
     expect(result.contacts).toHaveLength(1);
     const [anaRow] = result.contacts;
     expect(anaRow).toMatchObject({
       contactId: ana.id,
       name: 'Ana',
       email: 'ana@x.com', // normalizado no contato
-      pending: 633.33,
-      paid: 0,
+      pendingCents: 63333,
+      paidCents: 0,
       pendingCount: 2,
       oldestPendingDate: '2026-01-20',
     });
     expect(anaRow).not.toHaveProperty('phone');
-    expect(anaRow.splits.map((s) => [s.transactionDate, s.amount, s.status])).toEqual([
-      ['2026-01-20', 600, 'pending'],
-      ['2026-03-01', 33.33, 'pending'],
+    expect(anaRow.splits.map((s) => [s.transactionDate, s.amountCents, s.status])).toEqual([
+      ['2026-01-20', 60000, 'pending'],
+      ['2026-03-01', 3333, 'pending'],
     ]);
     expect(anaRow.splits[0]).toMatchObject({
       transactionId: cardTxId,
@@ -171,7 +172,7 @@ describe('Quem me deve (e2e, banco real)', () => {
   it('parcela parcialmente coberta continua não paga; órfã usa o status gravado', async () => {
     await moduleRef
       .get(CardInvoicesService)
-      .addPayment(cardId, user.id, '2026-03', { amount: 50, paidOn: '2026-03-08' });
+      .addPayment(cardId, user.id, '2026-03', { amountCents: 5000, paidOn: '2026-03-08' });
     let [anaRow] = (await reports.getReceivables(user.id, { status: 'pending' })).contacts;
     expect(anaRow.splits[0].installments).toEqual({
       total: 3,
@@ -198,7 +199,7 @@ describe('Quem me deve (e2e, banco real)', () => {
     expect(result.contacts[0].splits[0].paidAt).toMatch(
       /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
     );
-    expect(result.totals).toEqual({ pending: 0, paid: 33.33 });
+    expect(result.totals).toEqual({ pendingCents: 0, paidCents: 3333 });
   });
 
   it('status=all: Ana e Bruno (Carla, sem splits, não aparece), ordenados por pendente', async () => {
@@ -214,7 +215,7 @@ describe('Quem me deve (e2e, banco real)', () => {
 
   // Filtro de listagem (query string): id alheio ou inexistente → vazio, nunca 404/403
   // (não revela existência — patterns.md, business-rules §6)
-  const EMPTY = { totals: { pending: 0, paid: 0 }, contacts: [] };
+  const EMPTY = { totals: { pendingCents: 0, paidCents: 0 }, contacts: [] };
 
   it('filtro por contato inexistente → resultado vazio', async () => {
     expect(
@@ -230,7 +231,7 @@ describe('Quem me deve (e2e, banco real)', () => {
 
   it('outro usuário só vê os próprios splits', async () => {
     const result = await reports.getReceivables(otherUser.id, { status: 'all' });
-    expect(result.totals).toEqual({ pending: 999, paid: 0 });
+    expect(result.totals).toEqual({ pendingCents: 99900, paidCents: 0 });
     expect(result.contacts).toHaveLength(1);
   });
 

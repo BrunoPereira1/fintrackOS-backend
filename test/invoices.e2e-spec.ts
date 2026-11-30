@@ -22,7 +22,7 @@ import { TransactionType } from '../src/transactions/entities/transaction.entity
 import { Installment } from '../src/installments/entities/installment.entity';
 import { InvoiceLedgerQuery } from '../src/invoices/invoice-ledger.query';
 import { InvoicePayment } from '../src/invoices/entities/invoice-payment.entity';
-import { cardBalance } from '../src/invoices/invoice-ledger.calculator';
+import { cardBalanceCents } from '../src/invoices/invoice-ledger.calculator';
 import { User } from '../src/users/entities/user.entity';
 import { sumCents, toCents } from '../src/common/money';
 import { Plan } from '../src/users/enums/plan.enum';
@@ -64,7 +64,7 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
   const buy = (card: CreditCard, totalAmount: number, date: string, installmentsCount?: number) =>
     transactions.create(user.id, Plan.PREMIUM, {
       description: 'Compra e2e',
-      totalAmount,
+      totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
       date,
       type: TransactionType.VARIABLE,
       cardId: card.id,
@@ -73,7 +73,7 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
 
   const balance = async (cardId: string) => {
     const ledger = await ledgers.loadLedger(user.id, cardId);
-    return cardBalance(ledger!);
+    return cardBalanceCents(ledger!);
   };
 
   const datesOf = async (transactionId: string) =>
@@ -134,64 +134,105 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
     });
 
     it('sem pagamentos: dívida inteira em aberto', async () => {
-      expect(await balance(card.id)).toEqual({ outstanding: 300, credit: 0, availableLimit: 700 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 30000,
+        creditCents: 0,
+        availableLimitCents: 70000,
+      });
     });
 
     it('pagamento parcial, total e excedente (crédito), com o limite nunca acima de creditLimit', async () => {
       const partial = await cardInvoices.addPayment(card.id, user.id, '2026-01', {
-        amount: 50,
+        amountCents: 5000,
         paidOn: '2026-01-17',
       });
-      expect(partial).toMatchObject({ invoiceMonth: '2026-01', amount: 50, paidOn: '2026-01-17' });
-      expect(await balance(card.id)).toEqual({ outstanding: 250, credit: 0, availableLimit: 750 });
+      expect(partial).toMatchObject({
+        invoiceMonth: '2026-01',
+        amountCents: 5000,
+        paidOn: '2026-01-17',
+      });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 25000,
+        creditCents: 0,
+        availableLimitCents: 75000,
+      });
 
       // paidOn omitido → hoje (D7)
-      const total = await cardInvoices.addPayment(card.id, user.id, '2026-03', { amount: 250 });
+      const total = await cardInvoices.addPayment(card.id, user.id, '2026-03', {
+        amountCents: 25000,
+      });
       expect(total.paidOn).toBe(TODAY);
-      expect(await balance(card.id)).toEqual({ outstanding: 0, credit: 0, availableLimit: 1000 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 0,
+        creditCents: 0,
+        availableLimitCents: 100000,
+      });
 
       // Fatura aberta atual (2026-04) aceita; excedente vira crédito
-      await cardInvoices.addPayment(card.id, user.id, '2026-04', { amount: 40 });
-      expect(await balance(card.id)).toEqual({ outstanding: 0, credit: 40, availableLimit: 1000 });
+      await cardInvoices.addPayment(card.id, user.id, '2026-04', { amountCents: 4000 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 0,
+        creditCents: 4000,
+        availableLimitCents: 100000,
+      });
     });
 
     it('encargo consome o crédito; desfazer pagamento e encargo recalcula', async () => {
       const charge = await cardInvoices.addCharge(card.id, user.id, '2026-03', {
-        amount: 15,
+        amountCents: 1500,
         description: 'Juros',
       });
-      expect(charge).toMatchObject({ amount: 15, description: 'Juros', invoiceMonth: '2026-03' });
-      expect(await balance(card.id)).toEqual({ outstanding: 0, credit: 25, availableLimit: 1000 });
+      expect(charge).toMatchObject({
+        amountCents: 1500,
+        description: 'Juros',
+        invoiceMonth: '2026-03',
+      });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 0,
+        creditCents: 2500,
+        availableLimitCents: 100000,
+      });
 
       const overpay = await db
         .getRepository(InvoicePayment)
         .findOneByOrFail({ cardId: card.id, invoiceMonth: '2026-04' });
       await cardInvoices.removePayment(card.id, user.id, '2026-04', overpay.id);
-      expect(await balance(card.id)).toEqual({ outstanding: 15, credit: 0, availableLimit: 985 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 1500,
+        creditCents: 0,
+        availableLimitCents: 98500,
+      });
 
       await cardInvoices.removeCharge(card.id, user.id, '2026-03', charge.id);
-      expect(await balance(card.id)).toEqual({ outstanding: 0, credit: 0, availableLimit: 1000 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 0,
+        creditCents: 0,
+        availableLimitCents: 100000,
+      });
     });
 
     it('D9: mês além da fatura aberta atual → 422 (pagamento e encargo), nada gravado', async () => {
       const before = await db.getRepository(InvoicePayment).countBy({ cardId: card.id });
       await expect(
-        cardInvoices.addPayment(card.id, user.id, '2026-05', { amount: 10 }),
+        cardInvoices.addPayment(card.id, user.id, '2026-05', { amountCents: 1000 }),
       ).rejects.toThrow(UnprocessableEntityException);
       await expect(
-        cardInvoices.addCharge(card.id, user.id, '2026-05', { amount: 10 }),
+        cardInvoices.addCharge(card.id, user.id, '2026-05', { amountCents: 1000 }),
       ).rejects.toThrow(UnprocessableEntityException);
       expect(await db.getRepository(InvoicePayment).countBy({ cardId: card.id })).toBe(before);
     });
 
     it('D7: paidOn depois de hoje → 400', async () => {
       await expect(
-        cardInvoices.addPayment(card.id, user.id, '2026-03', { amount: 10, paidOn: '2026-03-16' }),
+        cardInvoices.addPayment(card.id, user.id, '2026-03', {
+          amountCents: 1000,
+          paidOn: '2026-03-16',
+        }),
       ).rejects.toThrow(BadRequestException);
     });
 
     it('desfazer lançamento de outro mês, de outro cartão ou inexistente → 404', async () => {
-      const p = await cardInvoices.addPayment(card.id, user.id, '2026-02', { amount: 1 });
+      const p = await cardInvoices.addPayment(card.id, user.id, '2026-02', { amountCents: 100 });
       const otherCard = await newCard(user);
       await expect(cardInvoices.removePayment(card.id, user.id, '2026-03', p.id)).rejects.toThrow(
         NotFoundException,
@@ -208,10 +249,10 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
     it('cartão de outro usuário → 403; inexistente → 404', async () => {
       const foreign = await newCard(other);
       await expect(
-        cardInvoices.addPayment(foreign.id, user.id, '2026-03', { amount: 1 }),
+        cardInvoices.addPayment(foreign.id, user.id, '2026-03', { amountCents: 100 }),
       ).rejects.toThrow(ForbiddenException);
       await expect(
-        cardInvoices.addCharge(randomUUID(), user.id, '2026-03', { amount: 1 }),
+        cardInvoices.addCharge(randomUUID(), user.id, '2026-03', { amountCents: 100 }),
       ).rejects.toThrow(NotFoundException);
       expect(await db.getRepository(InvoicePayment).countBy({ cardId: foreign.id })).toBe(0);
     });
@@ -229,14 +270,23 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
       const all = await cards.findAllByUser(user.id, { includeArchived: true });
       const archived = all.find((c) => c.id === card.id)!;
       expect(archived.archivedAt).toBeInstanceOf(Date);
-      expect(archived).toMatchObject({ outstanding: 100, credit: 0, availableLimit: 400 });
+      expect(archived).toMatchObject({
+        creditLimitCents: 50000,
+        outstandingCents: 10000,
+        creditCents: 0,
+        availableLimitCents: 40000,
+      });
 
       const detail = await cards.findOneWithBalance(card.id, user.id);
       expect(detail.archivedAt).not.toBeNull();
 
       // Histórico e pagamentos continuam no arquivado
-      await cardInvoices.addPayment(card.id, user.id, '2026-03', { amount: 100 });
-      expect(await balance(card.id)).toEqual({ outstanding: 0, credit: 0, availableLimit: 500 });
+      await cardInvoices.addPayment(card.id, user.id, '2026-03', { amountCents: 10000 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 0,
+        creditCents: 0,
+        availableLimitCents: 50000,
+      });
 
       const restored = await cards.restore(card.id, user.id);
       expect(restored.archivedAt).toBeNull();
@@ -258,7 +308,7 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
       const closed = await buy(card, 50, '2026-01-20'); // fatura 2026-02, fechada
 
       const updated = await cards.update(card.id, user.id, { closingDay: 25, dueDay: 5 });
-      expect(updated).toMatchObject({ closingDay: 25, dueDay: 5, outstanding: 350 });
+      expect(updated).toMatchObject({ closingDay: 25, dueDay: 5, outstandingCents: 35000 });
 
       expect(await datesOf(tx.id)).toEqual([
         ['2026-03-10', '2026-03-17'], // fechada: mantém
@@ -311,17 +361,17 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
       for (const [i, card] of saved.entries()) {
         await transactions.create(batchUser.id, Plan.PREMIUM, {
           description: 'Lote',
-          totalAmount: 100 * (i + 1),
+          totalAmountCents: 10000 * (i + 1),
           date: '2026-02-20',
           type: TransactionType.VARIABLE,
           cardId: card.id,
         });
-        await cardInvoices.addCharge(card.id, batchUser.id, '2026-03', { amount: 10 });
-        await cardInvoices.addPayment(card.id, batchUser.id, '2026-03', { amount: 30 });
+        await cardInvoices.addCharge(card.id, batchUser.id, '2026-03', { amountCents: 1000 });
+        await cardInvoices.addPayment(card.id, batchUser.id, '2026-03', { amountCents: 3000 });
       }
       // dado de outro usuário não pode entrar no lote
       await cardInvoices.addPayment((await newCard(other)).id, other.id, '2026-03', {
-        amount: 999,
+        amountCents: 99900,
       });
 
       const spy = jest.spyOn(db, 'query');
@@ -331,10 +381,10 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
       spy.mockRestore();
 
       expect(result.size).toBe(3);
-      expect(saved.map((c) => cardBalance(result.get(c.id)!))).toEqual([
-        { outstanding: 80, credit: 0, availableLimit: 920 },
-        { outstanding: 180, credit: 0, availableLimit: 1820 },
-        { outstanding: 280, credit: 0, availableLimit: null },
+      expect(saved.map((c) => cardBalanceCents(result.get(c.id)!))).toEqual([
+        { outstandingCents: 8000, creditCents: 0, availableLimitCents: 92000 },
+        { outstandingCents: 18000, creditCents: 0, availableLimitCents: 182000 },
+        { outstandingCents: 28000, creditCents: 0, availableLimitCents: null },
       ]);
 
       const ledger = result.get(saved[0].id)!;
@@ -355,7 +405,7 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
         1,
       );
       spy2.mockRestore();
-      expect(listed.map((c) => c.availableLimit).sort()).toEqual([1820, 920, null].sort());
+      expect(listed.map((c) => c.availableLimitCents).sort()).toEqual([182000, 92000, null].sort());
     });
   });
 
@@ -412,14 +462,18 @@ describe('Faturas: pagamentos, encargos e cartões (e2e, banco real)', () => {
 
       const results = await Promise.allSettled(
         Array.from({ length: 5 }, () =>
-          cardInvoices.addPayment(card.id, user.id, '2026-03', { amount: 30 }),
+          cardInvoices.addPayment(card.id, user.id, '2026-03', { amountCents: 3000 }),
         ),
       );
 
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(5);
       const rows = await db.getRepository(InvoicePayment).findBy({ cardId: card.id });
       expect(sumCents(rows, (p) => toCents(p.amount))).toBe(15000);
-      expect(await balance(card.id)).toEqual({ outstanding: 350, credit: 0, availableLimit: 650 });
+      expect(await balance(card.id)).toEqual({
+        outstandingCents: 35000,
+        creditCents: 0,
+        availableLimitCents: 65000,
+      });
     });
   });
 });

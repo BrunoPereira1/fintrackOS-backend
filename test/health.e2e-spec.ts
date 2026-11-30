@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
+import { configureApp } from '../src/app.setup';
 import { DatabaseModule } from '../src/database/database.module';
 import { HealthModule } from '../src/health/health.module';
 
@@ -17,6 +18,7 @@ describe('Health (e2e)', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    configureApp(app, { server: false });
     await app.init();
   });
 
@@ -33,5 +35,9 @@ describe('Health (e2e)', () => {
     expect(res.body.status).toBe('ok');
     expect(res.body.info.database.status).toBe('up');
     expect(res.body.info.redis.status).toBe('up');
+  });
+
+  it('health fica fora do versionamento: GET /v1/health → 404', () => {
+    return request(app.getHttpServer()).get('/v1/health').expect(404);
   });
 });

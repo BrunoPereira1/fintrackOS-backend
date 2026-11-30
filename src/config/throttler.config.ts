@@ -1,4 +1,11 @@
-import { ExecutionContext, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  ExecutionContext,
+  Injectable,
+  Logger,
+  OnApplicationShutdown,
+  ServiceUnavailableException,
+  SetMetadata,
+} from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
 import { ThrottlerGuard, ThrottlerStorage } from '@nestjs/throttler';
 import type { ThrottlerRequest } from '@nestjs/throttler';
@@ -6,6 +13,7 @@ import type { ThrottlerStorageRecord } from '@nestjs/throttler/dist/throttler-st
 import Redis from 'ioredis';
 import { EnvReader, readRedisConnection, toIoRedisOptions } from './redis-connection';
 import { ErrorMessages } from '../common/constants/error-messages';
+import { errorTag } from '../common/error-tag';
 
 /**
  * Lançado pelo storage quando o Redis está indisponível. O `AppThrottlerGuard` decide se
@@ -13,13 +21,20 @@ import { ErrorMessages } from '../common/constants/error-messages';
  */
 export class ThrottlerStorageUnavailableError extends Error {
   constructor(cause: unknown) {
-    super(`Throttler storage unavailable: ${(cause as Error)?.message ?? String(cause)}`);
+    // Só o errorTag: o guard loga esta mensagem, e a do ioredis traz host/porta.
+    super(`Throttler storage unavailable: ${errorTag(cause)}`);
     this.name = 'ThrottlerStorageUnavailableError';
   }
 }
 
 /** Prefixos de controller (`@Controller('<prefixo>')`) que falham fechado sem Redis. */
 export const FAIL_CLOSED_CONTROLLER_PATHS = ['auth'];
+
+/** Metadata que marca um handler específico como fail-closed sem Redis. */
+export const FAIL_CLOSED_THROTTLE = 'throttler:failClosed';
+
+/** Faz o handler falhar fechado (503) quando o storage do throttler está fora. */
+export const FailClosedThrottle = () => SetMetadata(FAIL_CLOSED_THROTTLE, true);
 
 /**
  * Sliding-window rate limiter backed by Redis (DB 2).
@@ -32,8 +47,29 @@ export const FAIL_CLOSED_CONTROLLER_PATHS = ['auth'];
  *  5. Se excedeu o limite, grava chave de bloqueio com TTL = blockDuration.
  */
 @Injectable()
-export class ThrottlerStorageRedis implements ThrottlerStorage {
+export class ThrottlerStorageRedis implements ThrottlerStorage, OnApplicationShutdown {
+  private readonly logger = new Logger(ThrottlerStorageRedis.name);
+
   constructor(private readonly redis: Redis) {}
+
+  /**
+   * Fecha o ioredis no `app.close()`/SIGTERM (o `ThrottlerModule` expõe esta instância como o
+   * provider `ThrottlerStorage`, então o Nest chama o hook). Cliente lazy que nunca conectou →
+   * `disconnect()` direto; senão `quit()`, com `disconnect()` se falhar. Nunca lança.
+   */
+  async onApplicationShutdown(): Promise<void> {
+    if (this.redis.status === 'end') return;
+    if (this.redis.status === 'wait') {
+      this.redis.disconnect();
+      return;
+    }
+    try {
+      await this.redis.quit();
+    } catch (err) {
+      this.logger.warn(`Throttler Redis quit failed on shutdown: ${errorTag(err)}`);
+      this.redis.disconnect();
+    }
+  }
 
   async increment(
     key: string,
@@ -97,6 +133,7 @@ export class ThrottlerStorageRedis implements ThrottlerStorage {
  * ThrottlerGuard com política de falha por rota quando o storage (Redis) está fora:
  *  - controllers em `FAIL_CLOSED_CONTROLLER_PATHS` (ex.: /auth/*) → 503, para não liberar
  *    brute force de login/reset de senha sem rate limit;
+ *  - handlers marcados com `@FailClosedThrottle()` (ex.: DELETE /users/me) → 503 também;
  *  - demais rotas → passam (fail-open), para não derrubar a API inteira.
  *
  * A chave entregue ao storage é um hash sem a rota, por isso a decisão é tomada aqui.
@@ -120,6 +157,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
 }
 
 export function isFailClosedRoute(context: ExecutionContext): boolean {
+  if (Reflect.getMetadata(FAIL_CLOSED_THROTTLE, context.getHandler()) === true) return true;
   const raw: unknown = Reflect.getMetadata(PATH_METADATA, context.getClass());
   const paths = (Array.isArray(raw) ? raw : [raw])
     .filter((p): p is string => typeof p === 'string')
@@ -145,9 +183,8 @@ export function createRedisClientForThrottler(env: EnvReader): Redis {
   // Loga só a primeira falha de cada queda; o guard já trata a indisponibilidade.
   const logger = new Logger('ThrottlerRedis');
   let down = false;
-  client.on('error', (err: Error & { code?: string }) => {
-    if (!down)
-      logger.warn(`Redis unavailable for throttler: ${err.message || err.code || err.name}`);
+  client.on('error', (err: Error) => {
+    if (!down) logger.warn(`Redis unavailable for throttler: ${errorTag(err)}`);
     down = true;
   });
   client.on('ready', () => {

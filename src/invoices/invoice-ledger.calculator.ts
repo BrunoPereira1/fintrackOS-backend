@@ -292,18 +292,21 @@ function chargeItem(ch: LedgerChargeInput): UnallocatedItem {
   };
 }
 
-/** Dívida em aberto, crédito e limite disponível (D11: `creditLimit − dívida`, sem piso). */
-export function cardBalance(ledger: CardLedger): {
-  outstanding: number;
-  credit: number;
-  availableLimit: number | null;
-} {
+/** Saldos do cartão em centavos (D11), como a API os devolve (C3). */
+export interface CardBalanceCents {
+  outstandingCents: number;
+  creditCents: number;
+  availableLimitCents: number | null;
+}
+
+/** Dívida em aberto, crédito e limite disponível em centavos (D11: `creditLimit − dívida`, sem piso). */
+export function cardBalanceCents(ledger: CardLedger): CardBalanceCents {
   const limit = ledger.card.creditLimitCents;
   return {
-    outstanding: fromCents(ledger.outstandingCents),
-    credit: fromCents(ledger.creditCents),
+    outstandingCents: ledger.outstandingCents,
+    creditCents: ledger.creditCents,
     // o crédito nunca eleva o limite acima de creditLimit
-    availableLimit: limit === 0 ? null : fromCents(limit - ledger.outstandingCents),
+    availableLimitCents: limit === 0 ? null : limit - ledger.outstandingCents,
   };
 }
 

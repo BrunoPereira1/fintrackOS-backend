@@ -1,0 +1,5989 @@
+{
+  "components": {
+    "schemas": {
+      "ApiErrorResponseDto": {
+        "properties": {
+          "code": {
+            "description": "Code estável: derivado de ErrorMessages, VALIDATION_FAILED, PLAN_REQUIRED ou o code do status",
+            "example": "CARD_NOT_FOUND",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "description": "Dados do erro (ex.: PLAN_REQUIRED → { requiredPlan }). Chaves novas são aditivas",
+            "example": {
+              "requiredPlan": "premium"
+            },
+            "type": "object"
+          },
+          "error": {
+            "example": "Not Found",
+            "type": "string"
+          },
+          "errors": {
+            "description": "Só em VALIDATION_FAILED: um item por constraint violada",
+            "items": {
+              "$ref": "#/components/schemas/ValidationErrorItemDto"
+            },
+            "type": "array"
+          },
+          "message": {
+            "example": "Card not found",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "statusCode": {
+            "example": 404,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message",
+          "error"
+        ],
+        "type": "object"
+      },
+      "AssetResponseDto": {
+        "properties": {
+          "acquisitionDate": {
+            "example": "2026-01-15",
+            "format": "date",
+            "type": "string"
+          },
+          "averagePrice": {
+            "description": "Preço médio em reais, até 6 casas (exceção única à regra de centavos — C15); number, nunca string",
+            "example": 0.000123,
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentQuantity": {
+            "description": "Quantidade, até 6 casas",
+            "example": 100,
+            "type": "number"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "PETR4",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AssetStatus"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetType"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "status",
+          "averagePrice",
+          "currentQuantity",
+          "acquisitionDate",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AssetStatus": {
+        "description": "sold = removido pelo DELETE (soft delete)",
+        "enum": [
+          "active",
+          "sold"
+        ],
+        "type": "string"
+      },
+      "AssetType": {
+        "enum": [
+          "stocks",
+          "fii",
+          "crypto",
+          "fixed_income",
+          "others"
+        ],
+        "type": "string"
+      },
+      "CardAmountDto": {
+        "properties": {
+          "amountCents": {
+            "example": 98000,
+            "type": "integer"
+          },
+          "cardId": {
+            "description": "null = cartão removido",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "cardName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cardId",
+          "cardName",
+          "amountCents"
+        ],
+        "type": "object"
+      },
+      "CardBrand": {
+        "enum": [
+          "amex",
+          "visa",
+          "master",
+          "elo",
+          "hipercard"
+        ],
+        "type": "string"
+      },
+      "CardResponseDto": {
+        "properties": {
+          "archivedAt": {
+            "description": "Data de arquivamento (D12); null = ativo",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "availableLimitCents": {
+            "description": "creditLimitCents − outstandingCents (nunca acima do limite, pode ser negativo); null quando creditLimitCents = 0 (D11)",
+            "example": 374910,
+            "nullable": true,
+            "type": "integer"
+          },
+          "brand": {
+            "$ref": "#/components/schemas/CardBrand"
+          },
+          "closingDay": {
+            "example": 10,
+            "maximum": 28,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "creditCents": {
+            "description": "Crédito (pago a maior) em centavos, separado do limite (D11)",
+            "example": 0,
+            "type": "integer"
+          },
+          "creditLimitCents": {
+            "description": "Limite de crédito em centavos; 0 = sem limite informado",
+            "example": 500000,
+            "type": "integer"
+          },
+          "dueDay": {
+            "example": 17,
+            "maximum": 28,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Nubank Platinum",
+            "type": "string"
+          },
+          "outstandingCents": {
+            "description": "Dívida em aberto em centavos (Σ itens não cobertos do razão, D11)",
+            "example": 125090,
+            "type": "integer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "brand",
+          "closingDay",
+          "dueDay",
+          "creditLimitCents",
+          "archivedAt",
+          "outstandingCents",
+          "creditCents",
+          "availableLimitCents",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CategoryAmountDto": {
+        "properties": {
+          "amountCents": {
+            "example": 42030,
+            "type": "integer"
+          },
+          "category": {
+            "description": "null = sem categoria",
+            "example": "Mercado",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "amountCents"
+        ],
+        "type": "object"
+      },
+      "ContactResponseDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "example": "joao@email.com",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "example": "0b6c1a52-3a9e-4c55-8f0e-2f1f5a3e9c11",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "João Silva",
+            "type": "string"
+          },
+          "phone": {
+            "example": "+55 11 91234-5678",
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "phone",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CreateAssetDto": {
+        "properties": {
+          "acquisitionDate": {
+            "description": "Data de aquisição (YYYY-MM-DD)",
+            "example": "2026-01-15",
+            "format": "date",
+            "type": "string"
+          },
+          "averagePrice": {
+            "description": "Preço médio em reais, até 6 casas (exceção única à regra de centavos — C15)",
+            "example": 37.42,
+            "maximum": 99999999.999999,
+            "minimum": 0,
+            "type": "number"
+          },
+          "currentQuantity": {
+            "description": "Quantidade, até 6 casas",
+            "example": 100,
+            "maximum": 99999999.999999,
+            "minimum": 0,
+            "type": "number"
+          },
+          "name": {
+            "example": "PETR4",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetType"
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "averagePrice",
+          "currentQuantity",
+          "acquisitionDate"
+        ],
+        "type": "object"
+      },
+      "CreateCardDto": {
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/CardBrand"
+          },
+          "closingDay": {
+            "example": 10,
+            "maximum": 28,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "creditLimitCents": {
+            "description": "Limite de crédito em centavos (inteiro); 0 = sem limite informado",
+            "example": 500000,
+            "maximum": 999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dueDay": {
+            "example": 17,
+            "maximum": 28,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "example": "Nubank Platinum",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "brand",
+          "closingDay",
+          "dueDay",
+          "creditLimitCents"
+        ],
+        "type": "object"
+      },
+      "CreateContactDto": {
+        "properties": {
+          "email": {
+            "description": "Único por usuário (sem caixa)",
+            "example": "joao@email.com",
+            "type": "string"
+          },
+          "name": {
+            "example": "João Silva",
+            "type": "string"
+          },
+          "phone": {
+            "example": "+55 11 91234-5678",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateInvoiceChargeDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor do encargo em centavos (inteiro)",
+            "example": 3712,
+            "maximum": 999999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "description": {
+            "example": "Juros do rotativo",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountCents"
+        ],
+        "type": "object"
+      },
+      "CreateInvoicePaymentDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor pago em centavos (inteiro)",
+            "example": 125090,
+            "maximum": 999999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "paidOn": {
+            "description": "Data de calendário (YYYY-MM-DD), ≤ hoje. Padrão: hoje",
+            "example": "2026-03-15",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountCents"
+        ],
+        "type": "object"
+      },
+      "CreateSplitDto": {
+        "properties": {
+          "assignedAmountCents": {
+            "description": "Valor devido em centavos (inteiro)",
+            "example": 7550,
+            "maximum": 999999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "contactId": {
+            "description": "Contato do próprio usuário que deve esta parte",
+            "example": "0b6c1a52-3a9e-4c55-8f0e-2f1f5a3e9c11",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Item da mesma transação (opcional)",
+            "example": "3d2c1b0a-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
+            "type": "string"
+          },
+          "transactionId": {
+            "example": "6f1c1d2e-8b8a-4c1e-9b1a-1a2b3c4d5e6f",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contactId",
+          "assignedAmountCents",
+          "transactionId"
+        ],
+        "type": "object"
+      },
+      "CreateTransactionDto": {
+        "properties": {
+          "cardId": {
+            "example": "9a3f2c1d-4b5e-4f60-8a7b-1c2d3e4f5a6b",
+            "format": "uuid",
+            "type": "string"
+          },
+          "category": {
+            "example": "Alimentação",
+            "type": "string"
+          },
+          "date": {
+            "description": "Data de calendário (YYYY-MM-DD)",
+            "example": "2026-04-01",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "example": "Supermercado Extra",
+            "type": "string"
+          },
+          "installmentsCount": {
+            "example": 3,
+            "maximum": 48,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CreateTransactionItemDto"
+            },
+            "type": "array"
+          },
+          "paymentMethod": {
+            "$ref": "#/components/schemas/PaymentMethod",
+            "example": "pix"
+          },
+          "totalAmountCents": {
+            "description": "Total em centavos (inteiro, ≥ 1)",
+            "example": 25090,
+            "maximum": 999999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          }
+        },
+        "required": [
+          "description",
+          "totalAmountCents",
+          "date",
+          "type"
+        ],
+        "type": "object"
+      },
+      "CreateTransactionItemDto": {
+        "properties": {
+          "name": {
+            "example": "Arroz 5kg",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "example": 2,
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "unitPriceCents": {
+            "description": "Preço unitário em centavos (inteiro); 0 = brinde",
+            "example": 2490,
+            "maximum": 999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "quantity",
+          "unitPriceCents"
+        ],
+        "type": "object"
+      },
+      "DeleteAccountDto": {
+        "properties": {
+          "confirmation": {
+            "description": "Deve ser exatamente \"EXCLUIR\" (diferente ou ausente → 400 ACCOUNT_DELETION_CONFIRMATION)",
+            "example": "EXCLUIR",
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmation"
+        ],
+        "type": "object"
+      },
+      "DocumentType": {
+        "enum": [
+          "cpf",
+          "cnpj",
+          "passport"
+        ],
+        "type": "string"
+      },
+      "HealthResponseDto": {
+        "properties": {
+          "details": {
+            "additionalProperties": true,
+            "description": "Estado de cada dependência",
+            "example": {
+              "database": {
+                "status": "up"
+              },
+              "redis": {
+                "status": "up"
+              }
+            },
+            "type": "object"
+          },
+          "error": {
+            "additionalProperties": true,
+            "description": "Dependências com falha (vazio quando status = ok)",
+            "example": {},
+            "type": "object"
+          },
+          "info": {
+            "additionalProperties": true,
+            "description": "Dependências saudáveis",
+            "example": {
+              "database": {
+                "status": "up"
+              },
+              "redis": {
+                "status": "up"
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "description": "Sempre ok no 200; falha de dependência responde 503",
+            "enum": [
+              "ok"
+            ],
+            "example": "ok",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "details"
+        ],
+        "type": "object"
+      },
+      "InstallmentProgressDto": {
+        "properties": {
+          "nextDueDate": {
+            "description": "Menor vencimento entre as não totalmente cobertas",
+            "example": "2026-04-05",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "paid": {
+            "description": "Parcelas totalmente cobertas",
+            "example": 2,
+            "type": "integer"
+          },
+          "remaining": {
+            "description": "Parcelas não totalmente cobertas",
+            "example": 4,
+            "type": "integer"
+          },
+          "total": {
+            "example": 6,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "paid",
+          "remaining",
+          "nextDueDate"
+        ],
+        "type": "object"
+      },
+      "InstallmentResponseDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor da parcela em centavos",
+            "example": 12050,
+            "type": "integer"
+          },
+          "cardId": {
+            "description": "null = parcela órfã legada (cartão removido antes do arquivamento)",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "closingDate": {
+            "description": "Fechamento da fatura da parcela",
+            "example": "2026-03-10",
+            "format": "date",
+            "type": "string"
+          },
+          "coveredAmountCents": {
+            "description": "Parte coberta pelos pagamentos de fatura, em centavos",
+            "example": 10000,
+            "type": "integer"
+          },
+          "dueDate": {
+            "example": "2026-03-17",
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "example": 2,
+            "type": "integer"
+          },
+          "remainingAmountCents": {
+            "description": "Parte ainda não coberta, em centavos",
+            "example": 2050,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LedgerInstallmentStatus"
+          },
+          "totalInstallments": {
+            "example": 10,
+            "type": "integer"
+          },
+          "transactionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "totalInstallments",
+          "amountCents",
+          "dueDate",
+          "closingDate",
+          "transactionId",
+          "cardId",
+          "status",
+          "coveredAmountCents",
+          "remainingAmountCents"
+        ],
+        "type": "object"
+      },
+      "InstallmentStatus": {
+        "enum": [
+          "pending",
+          "paid",
+          "overdue"
+        ],
+        "type": "string"
+      },
+      "InvoiceChargeItemDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor do encargo em centavos",
+            "example": 3712,
+            "type": "integer"
+          },
+          "coveredAmountCents": {
+            "description": "Parte coberta, em centavos",
+            "example": 0,
+            "type": "integer"
+          },
+          "createdAt": {
+            "example": "2026-03-12T09:30:00.654Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "example": "Juros do rotativo",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "remainingAmountCents": {
+            "description": "Parte não coberta, em centavos",
+            "example": 3712,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LedgerInstallmentStatus"
+          }
+        },
+        "required": [
+          "id",
+          "amountCents",
+          "description",
+          "createdAt",
+          "status",
+          "coveredAmountCents",
+          "remainingAmountCents"
+        ],
+        "type": "object"
+      },
+      "InvoiceChargeResponseDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor do encargo em centavos",
+            "example": 3712,
+            "type": "integer"
+          },
+          "cardId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "example": "Juros do rotativo",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceMonth": {
+            "description": "Mês da fatura (vencimento), YYYY-MM",
+            "example": "2026-03",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cardId",
+          "invoiceMonth",
+          "amountCents",
+          "description",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "InvoiceItemDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor da parcela em centavos",
+            "example": 12050,
+            "type": "integer"
+          },
+          "category": {
+            "nullable": true,
+            "type": "string"
+          },
+          "closingDate": {
+            "example": "2026-02-25",
+            "format": "date",
+            "type": "string"
+          },
+          "coveredAmountCents": {
+            "description": "Parte coberta pelos pagamentos, em centavos (D21)",
+            "example": 10000,
+            "type": "integer"
+          },
+          "description": {
+            "example": "Geladeira",
+            "nullable": true,
+            "type": "string"
+          },
+          "dueDate": {
+            "example": "2026-03-05",
+            "format": "date",
+            "type": "string"
+          },
+          "installmentId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "example": 2,
+            "type": "integer"
+          },
+          "purchaseDate": {
+            "example": "2026-02-10",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "remainingAmountCents": {
+            "description": "Parte ainda não coberta, em centavos (D21)",
+            "example": 2050,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LedgerInstallmentStatus"
+          },
+          "totalInstallments": {
+            "example": 10,
+            "nullable": true,
+            "type": "integer"
+          },
+          "transactionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "installmentId",
+          "transactionId",
+          "description",
+          "category",
+          "purchaseDate",
+          "number",
+          "totalInstallments",
+          "amountCents",
+          "dueDate",
+          "closingDate",
+          "status",
+          "coveredAmountCents",
+          "remainingAmountCents"
+        ],
+        "type": "object"
+      },
+      "InvoicePaymentItemDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor pago em centavos",
+            "example": 50000,
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paidLate": {
+            "description": "paidOn depois do vencimento desta fatura (informativo); null no legado",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "paidOn": {
+            "description": "null = pagamento legado migrado (D18)",
+            "example": "2026-03-18",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "amountCents",
+          "paidOn",
+          "paidLate"
+        ],
+        "type": "object"
+      },
+      "InvoicePaymentResponseDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor pago em centavos",
+            "example": 125090,
+            "type": "integer"
+          },
+          "cardId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "invoiceMonth": {
+            "description": "Mês da fatura (vencimento), YYYY-MM",
+            "example": "2026-03",
+            "type": "string"
+          },
+          "paidOn": {
+            "description": "Data de calendário do pagamento (YYYY-MM-DD)",
+            "example": "2026-03-15",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cardId",
+          "invoiceMonth",
+          "amountCents",
+          "paidOn",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "InvoiceResponseDto": {
+        "properties": {
+          "amountDueCents": {
+            "description": "previousBalanceCents + remainingCents",
+            "example": 78802,
+            "type": "integer"
+          },
+          "cardId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "cardName": {
+            "type": "string"
+          },
+          "charges": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceChargeItemDto"
+            },
+            "type": "array"
+          },
+          "chargesTotalCents": {
+            "description": "Σ encargos do mês",
+            "example": 3712,
+            "type": "integer"
+          },
+          "closingDate": {
+            "example": "2026-02-25",
+            "format": "date",
+            "type": "string"
+          },
+          "coveredAmountCents": {
+            "description": "Σ coberto dos itens do mês",
+            "example": 50000,
+            "type": "integer"
+          },
+          "dueDate": {
+            "example": "2026-03-05",
+            "format": "date",
+            "type": "string"
+          },
+          "installmentsTotalCents": {
+            "description": "Σ parcelas do mês",
+            "example": 125090,
+            "type": "integer"
+          },
+          "items": {
+            "description": "Parcelas na ordem de alocação (FIFO)",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceItemDto"
+            },
+            "type": "array"
+          },
+          "month": {
+            "description": "Mês do vencimento",
+            "example": "2026-03",
+            "type": "string"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/InvoicePaymentItemDto"
+            },
+            "type": "array"
+          },
+          "paymentsTotalCents": {
+            "description": "Σ pagamentos lançados nesta fatura",
+            "example": 50000,
+            "type": "integer"
+          },
+          "previousBalanceCents": {
+            "description": "Σ não coberto das faturas anteriores; só depois do vencimento da anterior (D10)",
+            "example": 0,
+            "type": "integer"
+          },
+          "remainingCents": {
+            "description": "Σ não coberto dos itens do mês",
+            "example": 78802,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LedgerInvoiceStatus"
+          }
+        },
+        "required": [
+          "cardId",
+          "cardName",
+          "month",
+          "closingDate",
+          "dueDate",
+          "status",
+          "previousBalanceCents",
+          "installmentsTotalCents",
+          "chargesTotalCents",
+          "paymentsTotalCents",
+          "coveredAmountCents",
+          "remainingCents",
+          "amountDueCents",
+          "items",
+          "charges",
+          "payments"
+        ],
+        "type": "object"
+      },
+      "LedgerInstallmentStatus": {
+        "enum": [
+          "pending",
+          "paid",
+          "overdue"
+        ],
+        "type": "string"
+      },
+      "LedgerInvoiceStatus": {
+        "enum": [
+          "open",
+          "closed",
+          "paid",
+          "partially_paid",
+          "unpaid"
+        ],
+        "type": "string"
+      },
+      "LivenessResponseDto": {
+        "properties": {
+          "status": {
+            "example": "ok",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "MonthlySummaryResponseDto": {
+        "properties": {
+          "byCard": {
+            "description": "Parcelas + encargos do mês por cartão (Σ = cardInstallmentsCents + cardChargesCents)",
+            "items": {
+              "$ref": "#/components/schemas/CardAmountDto"
+            },
+            "type": "array"
+          },
+          "byCategory": {
+            "description": "Parcelas + à vista por categoria (Σ = spentCents − cardChargesCents)",
+            "items": {
+              "$ref": "#/components/schemas/CategoryAmountDto"
+            },
+            "type": "array"
+          },
+          "byPaymentMethod": {
+            "description": "Transações à vista do mês por forma de pagamento, do maior valor (Σ = upfrontCents); paymentMethod null = forma não informada (legado)",
+            "items": {
+              "$ref": "#/components/schemas/PaymentMethodAmountDto"
+            },
+            "type": "array"
+          },
+          "installments": {
+            "$ref": "#/components/schemas/SummaryInstallmentsDto"
+          },
+          "month": {
+            "example": "2026-03",
+            "type": "string"
+          },
+          "paidInMonthCents": {
+            "description": "Informativo: pagamentos de fatura com paidOn no mês (legado sem data fica fora) + à vista",
+            "example": 155040,
+            "type": "integer"
+          },
+          "receivablesPendingCents": {
+            "description": "Splits pendentes das transações do mês, em centavos (somente plano premium; senão null)",
+            "example": 15050,
+            "nullable": true,
+            "type": "integer"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SummaryTotalsDto"
+          }
+        },
+        "required": [
+          "month",
+          "totals",
+          "installments",
+          "paidInMonthCents",
+          "byCategory",
+          "byCard",
+          "byPaymentMethod",
+          "receivablesPendingCents"
+        ],
+        "type": "object"
+      },
+      "PaginatedResponseDto": {
+        "properties": {
+          "limit": {
+            "example": 20,
+            "type": "integer"
+          },
+          "page": {
+            "example": 1,
+            "type": "integer"
+          },
+          "total": {
+            "example": 42,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "page",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "PaymentMethod": {
+        "enum": [
+          "credit_card",
+          "pix",
+          "cash",
+          "debit",
+          "transfer",
+          "boleto"
+        ],
+        "type": "string"
+      },
+      "PaymentMethodAmountDto": {
+        "properties": {
+          "amountCents": {
+            "example": 32050,
+            "type": "integer"
+          },
+          "paymentMethod": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ],
+            "example": "pix",
+            "nullable": true
+          }
+        },
+        "required": [
+          "paymentMethod",
+          "amountCents"
+        ],
+        "type": "object"
+      },
+      "Plan": {
+        "enum": [
+          "basic",
+          "intermediate",
+          "premium"
+        ],
+        "type": "string"
+      },
+      "PreferredLanguage": {
+        "enum": [
+          "pt-BR",
+          "en",
+          "es"
+        ],
+        "type": "string"
+      },
+      "ReceivableContactDto": {
+        "properties": {
+          "contactId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "oldestPendingDate": {
+            "example": "2026-01-15",
+            "format": "date",
+            "nullable": true,
+            "type": "string"
+          },
+          "paidCents": {
+            "description": "Σ splits pagos (histórico), em centavos",
+            "example": 4000,
+            "type": "integer"
+          },
+          "pendingCents": {
+            "description": "Σ splits pendentes (histórico), em centavos",
+            "example": 15050,
+            "type": "integer"
+          },
+          "pendingCount": {
+            "example": 3,
+            "type": "integer"
+          },
+          "splits": {
+            "description": "Splits conforme o filtro de status",
+            "items": {
+              "$ref": "#/components/schemas/ReceivableSplitDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "contactId",
+          "name",
+          "email",
+          "pendingCents",
+          "paidCents",
+          "pendingCount",
+          "oldestPendingDate",
+          "splits"
+        ],
+        "type": "object"
+      },
+      "ReceivableSplitDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor cheio do split em centavos",
+            "example": 60000,
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "installments": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstallmentProgressDto"
+              }
+            ],
+            "description": "Situação das parcelas da compra no cartão; null para pix/dinheiro",
+            "nullable": true
+          },
+          "paidAt": {
+            "example": "2026-03-10T12:00:00.000Z",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "splitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SplitStatus"
+          },
+          "transactionDate": {
+            "example": "2026-03-01",
+            "format": "date",
+            "type": "string"
+          },
+          "transactionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "splitId",
+          "transactionId",
+          "description",
+          "transactionDate",
+          "amountCents",
+          "status",
+          "paidAt",
+          "installments"
+        ],
+        "type": "object"
+      },
+      "ReceivablesResponseDto": {
+        "properties": {
+          "contacts": {
+            "items": {
+              "$ref": "#/components/schemas/ReceivableContactDto"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ReceivablesTotalsDto"
+          }
+        },
+        "required": [
+          "totals",
+          "contacts"
+        ],
+        "type": "object"
+      },
+      "ReceivablesStatusFilter": {
+        "enum": [
+          "pending",
+          "paid",
+          "all"
+        ],
+        "type": "string"
+      },
+      "ReceivablesTotalsDto": {
+        "properties": {
+          "paidCents": {
+            "description": "Σ pago dos contatos listados",
+            "example": 4000,
+            "type": "integer"
+          },
+          "pendingCents": {
+            "description": "Σ pendente dos contatos listados",
+            "example": 15050,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pendingCents",
+          "paidCents"
+        ],
+        "type": "object"
+      },
+      "RegisterDto": {
+        "properties": {
+          "displayName": {
+            "example": "Bruno Silva",
+            "type": "string"
+          },
+          "document": {
+            "description": "CPF, CNPJ ou passaporte. Aceita com ou sem formatação.",
+            "example": "123.456.789-09",
+            "type": "string"
+          },
+          "documentType": {
+            "$ref": "#/components/schemas/DocumentType",
+            "example": "cpf"
+          },
+          "email": {
+            "example": "bruno@exemplo.com",
+            "type": "string"
+          },
+          "password": {
+            "example": "Senha@123",
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password",
+          "documentType",
+          "document"
+        ],
+        "type": "object"
+      },
+      "SplitContactDto": {
+        "properties": {
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
+      "SplitResponseDto": {
+        "properties": {
+          "assignedAmountCents": {
+            "description": "Valor devido em centavos",
+            "example": 5000,
+            "type": "integer"
+          },
+          "contact": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SplitContactDto"
+              }
+            ],
+            "description": "Contato resumido (sem telefone)"
+          },
+          "contactId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Item da transação; null = split do total",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "paidAt": {
+            "description": "Quando foi pago; null = pendente",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SplitStatus"
+          },
+          "transactionId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "contactId",
+          "contact",
+          "assignedAmountCents",
+          "status",
+          "paidAt",
+          "transactionId",
+          "itemId"
+        ],
+        "type": "object"
+      },
+      "SplitStatus": {
+        "enum": [
+          "pending",
+          "paid"
+        ],
+        "type": "string"
+      },
+      "SummaryInstallmentsDto": {
+        "properties": {
+          "overdueCents": {
+            "description": "Σ parte não coberta com vencimento antes de hoje",
+            "example": 0,
+            "type": "integer"
+          },
+          "paidCents": {
+            "description": "Σ parte coberta pelos pagamentos de fatura",
+            "example": 90000,
+            "type": "integer"
+          },
+          "pendingCents": {
+            "description": "Σ parte não coberta (inclui a vencida)",
+            "example": 90000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paidCents",
+          "pendingCents",
+          "overdueCents"
+        ],
+        "type": "object"
+      },
+      "SummaryTotalsDto": {
+        "properties": {
+          "cardChargesCents": {
+            "description": "Encargos (juros/IOF/multa) lançados nas faturas do mês; fora de byCategory",
+            "example": 1234,
+            "type": "integer"
+          },
+          "cardInstallmentsCents": {
+            "description": "Parcelas de cartão com vencimento no mês",
+            "example": 180000,
+            "type": "integer"
+          },
+          "spentCents": {
+            "description": "Parcelas de cartão do mês + encargos do mês + à vista do mês",
+            "example": 236274,
+            "type": "integer"
+          },
+          "upfrontCents": {
+            "description": "Transações à vista (sem parcelas: pix, dinheiro, débito, transferência, boleto ou legado sem forma), pagas na data da compra",
+            "example": 55040,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spentCents",
+          "cardInstallmentsCents",
+          "cardChargesCents",
+          "upfrontCents"
+        ],
+        "type": "object"
+      },
+      "TransactionDetailResponseDto": {
+        "properties": {
+          "cardId": {
+            "description": "null = transação sem cartão (ou de cartão removido, legado)",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "category": {
+            "example": "Alimentação",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "date": {
+            "description": "Data de calendário (YYYY-MM-DD)",
+            "example": "2026-04-01",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "example": "Supermercado Extra",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "installments": {
+            "description": "Parcelas pela ordem do número; vazia em compra sem cartão",
+            "items": {
+              "$ref": "#/components/schemas/TransactionInstallmentResponseDto"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionItemResponseDto"
+            },
+            "type": "array"
+          },
+          "paymentMethod": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ],
+            "example": "pix",
+            "nullable": true
+          },
+          "splits": {
+            "items": {
+              "$ref": "#/components/schemas/TransactionSplitResponseDto"
+            },
+            "type": "array"
+          },
+          "totalAmountCents": {
+            "description": "Total em centavos",
+            "example": 25090,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "totalAmountCents",
+          "date",
+          "type",
+          "category",
+          "cardId",
+          "paymentMethod",
+          "createdAt",
+          "updatedAt",
+          "items",
+          "installments",
+          "splits"
+        ],
+        "type": "object"
+      },
+      "TransactionInstallmentResponseDto": {
+        "properties": {
+          "amountCents": {
+            "description": "Valor da parcela em centavos",
+            "example": 12050,
+            "type": "integer"
+          },
+          "closingDate": {
+            "description": "Fechamento da fatura da parcela (D14)",
+            "example": "2026-03-10",
+            "format": "date",
+            "type": "string"
+          },
+          "coveredAmountCents": {
+            "description": "Parte coberta pelos pagamentos de fatura, em centavos",
+            "example": 10000,
+            "type": "integer"
+          },
+          "dueDate": {
+            "example": "2026-03-17",
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "example": 2,
+            "type": "integer"
+          },
+          "remainingAmountCents": {
+            "description": "Parte ainda não coberta, em centavos",
+            "example": 2050,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LedgerInstallmentStatus"
+          },
+          "totalInstallments": {
+            "example": 10,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "totalInstallments",
+          "amountCents",
+          "dueDate",
+          "closingDate",
+          "status",
+          "coveredAmountCents",
+          "remainingAmountCents"
+        ],
+        "type": "object"
+      },
+      "TransactionItemResponseDto": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "example": "Arroz 5kg",
+            "type": "string"
+          },
+          "quantity": {
+            "example": 2,
+            "type": "integer"
+          },
+          "unitPriceCents": {
+            "description": "Preço unitário em centavos",
+            "example": 2490,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "quantity",
+          "unitPriceCents"
+        ],
+        "type": "object"
+      },
+      "TransactionResponseDto": {
+        "properties": {
+          "cardId": {
+            "description": "null = transação sem cartão (ou de cartão removido, legado)",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "category": {
+            "example": "Alimentação",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "date": {
+            "description": "Data de calendário (YYYY-MM-DD)",
+            "example": "2026-04-01",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "example": "Supermercado Extra",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "paymentMethod": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ],
+            "example": "pix",
+            "nullable": true
+          },
+          "totalAmountCents": {
+            "description": "Total em centavos",
+            "example": 25090,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "totalAmountCents",
+          "date",
+          "type",
+          "category",
+          "cardId",
+          "paymentMethod",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "TransactionSplitResponseDto": {
+        "properties": {
+          "assignedAmountCents": {
+            "description": "Valor devido em centavos",
+            "example": 5000,
+            "type": "integer"
+          },
+          "contact": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SplitContactDto"
+              }
+            ],
+            "description": "Contato resumido (sem telefone)"
+          },
+          "contactId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "itemId": {
+            "description": "Item da transação; null = split do total",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "paidAt": {
+            "description": "Quando foi pago; null = pendente",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SplitStatus"
+          }
+        },
+        "required": [
+          "id",
+          "contactId",
+          "contact",
+          "itemId",
+          "assignedAmountCents",
+          "status",
+          "paidAt"
+        ],
+        "type": "object"
+      },
+      "TransactionType": {
+        "enum": [
+          "fixed",
+          "variable"
+        ],
+        "type": "string"
+      },
+      "UpdateAssetDto": {
+        "properties": {
+          "acquisitionDate": {
+            "description": "Data de aquisição (YYYY-MM-DD)",
+            "example": "2026-01-15",
+            "format": "date",
+            "type": "string"
+          },
+          "averagePrice": {
+            "description": "Preço médio em reais, até 6 casas (exceção única à regra de centavos — C15)",
+            "example": 37.42,
+            "maximum": 99999999.999999,
+            "minimum": 0,
+            "type": "number"
+          },
+          "currentQuantity": {
+            "description": "Quantidade, até 6 casas",
+            "example": 100,
+            "maximum": 99999999.999999,
+            "minimum": 0,
+            "type": "number"
+          },
+          "name": {
+            "example": "PETR4",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetType"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateCardDto": {
+        "properties": {
+          "brand": {
+            "$ref": "#/components/schemas/CardBrand"
+          },
+          "closingDay": {
+            "example": 10,
+            "maximum": 28,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "creditLimitCents": {
+            "description": "Limite de crédito em centavos (inteiro); 0 = sem limite informado",
+            "example": 500000,
+            "maximum": 999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dueDay": {
+            "example": 17,
+            "maximum": 28,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "name": {
+            "example": "Nubank Platinum",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateContactDto": {
+        "properties": {
+          "email": {
+            "description": "Único por usuário (sem caixa); null limpa o e-mail",
+            "example": "joao@email.com",
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "example": "João Silva",
+            "type": "string"
+          },
+          "phone": {
+            "description": "null limpa o telefone",
+            "example": "+55 11 91234-5678",
+            "maxLength": 32,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateInstallmentDto": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/InstallmentStatus",
+            "example": "paid"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "UpdateProfileDto": {
+        "properties": {
+          "displayName": {
+            "example": "Bruno Silva",
+            "type": "string"
+          },
+          "document": {
+            "description": "CPF, CNPJ ou passaporte. Aceita com ou sem formatação.",
+            "example": "123.456.789-09",
+            "type": "string"
+          },
+          "documentType": {
+            "$ref": "#/components/schemas/DocumentType",
+            "example": "cpf"
+          },
+          "preferredLanguage": {
+            "$ref": "#/components/schemas/PreferredLanguage"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateSplitDto": {
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/SplitStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "UpdateTransactionDto": {
+        "properties": {
+          "category": {
+            "example": "Alimentação",
+            "nullable": true,
+            "type": "string"
+          },
+          "date": {
+            "description": "Data de calendário (YYYY-MM-DD)",
+            "example": "2026-04-01",
+            "format": "date",
+            "type": "string"
+          },
+          "description": {
+            "example": "Supermercado Extra",
+            "type": "string"
+          },
+          "paymentMethod": {
+            "$ref": "#/components/schemas/PaymentMethod",
+            "example": "pix"
+          },
+          "totalAmountCents": {
+            "description": "Total em centavos (inteiro, ≥ 1)",
+            "example": 25090,
+            "maximum": 999999999999,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TransactionType"
+          }
+        },
+        "type": "object"
+      },
+      "UserResponseDto": {
+        "properties": {
+          "authProvider": {
+            "description": "Provider do primeiro login: 'password', 'google.com', 'apple.com'…",
+            "example": "google.com",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "description": "Vazio (\"\") até o titular informar",
+            "example": "Bruno Silva",
+            "type": "string"
+          },
+          "document": {
+            "description": "Documento normalizado (somente dígitos para CPF/CNPJ); null se não informado",
+            "example": "12345678909",
+            "nullable": true,
+            "type": "string"
+          },
+          "documentType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DocumentType"
+              }
+            ],
+            "nullable": true
+          },
+          "email": {
+            "example": "bruno@example.com",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "preferredLanguage": {
+            "$ref": "#/components/schemas/PreferredLanguage"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "plan",
+          "preferredLanguage",
+          "authProvider",
+          "documentType",
+          "document",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "ValidationErrorItemDto": {
+        "properties": {
+          "constraint": {
+            "example": "isInt",
+            "type": "string"
+          },
+          "field": {
+            "example": "totalAmountCents",
+            "type": "string"
+          },
+          "message": {
+            "example": "totalAmountCents must be an integer number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "constraint",
+          "message"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "firebase-jwt": {
+        "bearerFormat": "Firebase JWT",
+        "description": "Firebase ID Token obtido via autenticação no frontend",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "contact": {},
+    "description": "FinTrack OS Pro Edition — REST API",
+    "title": "FinTrack OS API",
+    "version": "1.0"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "Health_check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            },
+            "description": "Todas as dependências respondem"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "SERVICE_UNAVAILABLE: PostgreSQL ou Redis não respondem"
+          }
+        },
+        "summary": "Readiness: PostgreSQL e Redis respondendo",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "Health_live",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivenessResponseDto"
+                }
+              }
+            },
+            "description": "Processo ativo"
+          }
+        },
+        "summary": "Liveness: o processo está de pé (não verifica dependências)",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/v1/assets": {
+      "get": {
+        "description": "Inclui ativos vendidos (status = sold). Ordenado por acquisitionDate decrescente.",
+        "operationId": "Assets_findAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/AssetResponseDto"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Página de ativos"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo/filtro inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate): exige o plano Intermediário"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lista os ativos do usuário (paginado, mais recentes primeiro)",
+        "tags": [
+          "assets"
+        ]
+      },
+      "post": {
+        "operationId": "Assets_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssetDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponseDto"
+                }
+              }
+            },
+            "description": "Ativo criado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo/filtro inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate): exige o plano Intermediário"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Cadastra um ativo (investimento)",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/v1/assets/{id}": {
+      "delete": {
+        "description": "Não apaga o registro: muda status para sold e o ativo continua na listagem. Repetir é idempotente.",
+        "operationId": "Assets_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ativo marcado como vendido (soft delete)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo/filtro inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: ativo de outro usuário; ou PLAN_REQUIRED (details.requiredPlan = intermediate): exige o plano Intermediário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ASSET_NOT_FOUND: ativo inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Marca o ativo como vendido (soft delete)",
+        "tags": [
+          "assets"
+        ]
+      },
+      "get": {
+        "operationId": "Assets_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponseDto"
+                }
+              }
+            },
+            "description": "Ativo"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo/filtro inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: ativo de outro usuário; ou PLAN_REQUIRED (details.requiredPlan = intermediate): exige o plano Intermediário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ASSET_NOT_FOUND: ativo inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Detalha um ativo",
+        "tags": [
+          "assets"
+        ]
+      },
+      "patch": {
+        "description": "Todos os campos são opcionais; null explícito é rejeitado (400).",
+        "operationId": "Assets_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssetDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetResponseDto"
+                }
+              }
+            },
+            "description": "Ativo atualizado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo/filtro inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: ativo de outro usuário; ou PLAN_REQUIRED (details.requiredPlan = intermediate): exige o plano Intermediário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ASSET_NOT_FOUND: ativo inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Atualiza campos de um ativo",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "description": "Revoga os refresh tokens no Firebase e invalida todas as sessões em cache do usuário. ID tokens emitidos antes do logout passam a ser rejeitados em todos os dispositivos.",
+        "operationId": "Auth_logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Sessões encerradas"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN: token ausente ou inválido"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE (validação do token) / LOGOUT_FAILED (falha ao revogar no Firebase) / RATE_LIMIT_UNAVAILABLE; tente novamente"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Encerrar todas as sessões do usuário",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/register": {
+      "post": {
+        "operationId": "Auth_register",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED, INVALID_PASSWORD_POLICY ou DOCUMENT_UNAVAILABLE"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "EMAIL_ALREADY_REGISTERED: email já cadastrado"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TOO_MANY_REQUESTS: limite de cadastros excedido"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE / RATE_LIMIT_UNAVAILABLE: provedor de identidade ou rate limit (Redis) indisponível; tente novamente"
+          }
+        },
+        "summary": "Registrar novo usuário com email e senha",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/cards": {
+      "get": {
+        "operationId": "Cards_findAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "includeArchived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CardResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: includeArchived inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lista os cartões com saldos (arquivados só com includeArchived=true)",
+        "tags": [
+          "cards"
+        ]
+      },
+      "post": {
+        "operationId": "Cards_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCardDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Cria um cartão de crédito",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/cards/{cardId}/invoices/{month}/charges": {
+      "post": {
+        "operationId": "CardInvoices_addCharge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cardId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Mês da fatura (vencimento), YYYY-MM",
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "example": "2026-03",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvoiceChargeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceChargeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: cardId/id não-UUID ou month fora de YYYY-MM ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "INVOICE_NOT_ACCEPTING_ENTRIES: só a fatura aberta atual ou uma já fechada aceita lançamento (D9)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lança encargo (juros/IOF/multa/mora) na fatura que vence em month",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/cards/{cardId}/invoices/{month}/charges/{id}": {
+      "delete": {
+        "operationId": "CardInvoices_removeCharge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cardId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Mês da fatura (vencimento), YYYY-MM",
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "example": "2026-03",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Encargo removido"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: cardId/id não-UUID ou month fora de YYYY-MM"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente; INVOICE_CHARGE_NOT_FOUND: encargo inexistente nesse cartão/mês"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Desfaz um encargo de fatura (sempre permitido, D8)",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/cards/{cardId}/invoices/{month}/payments": {
+      "post": {
+        "operationId": "CardInvoices_addPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cardId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Mês da fatura (vencimento), YYYY-MM",
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "example": "2026-03",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInvoicePaymentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePaymentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: cardId/id não-UUID ou month fora de YYYY-MM ou corpo inválido; PAYMENT_DATE_IN_FUTURE: paidOn depois de hoje (D7)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "INVOICE_NOT_ACCEPTING_ENTRIES: só a fatura aberta atual ou uma já fechada aceita lançamento (D9)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Registra pagamento (parcial, total ou a maior) da fatura que vence em month",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/cards/{cardId}/invoices/{month}/payments/{id}": {
+      "delete": {
+        "operationId": "CardInvoices_removePayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cardId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Mês da fatura (vencimento), YYYY-MM",
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "example": "2026-03",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Pagamento removido"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: cardId/id não-UUID ou month fora de YYYY-MM"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente; INVOICE_PAYMENT_NOT_FOUND: pagamento inexistente nesse cartão/mês"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Desfaz um pagamento de fatura (sempre permitido, D8)",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/cards/{id}": {
+      "delete": {
+        "operationId": "Cards_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cartão arquivado (ou já estava)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "BAD_REQUEST: id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate) ou ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Arquiva um cartão (D12; idempotente)",
+        "tags": [
+          "cards"
+        ]
+      },
+      "get": {
+        "operationId": "Cards_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "BAD_REQUEST: id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Detalha um cartão (inclusive arquivado) com saldos",
+        "tags": [
+          "cards"
+        ]
+      },
+      "patch": {
+        "operationId": "Cards_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCardDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: corpo inválido ou id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate) ou ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Edita um cartão (mudar closingDay/dueDay reagenda faturas não fechadas, D14/D31)",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/cards/{id}/restore": {
+      "post": {
+        "operationId": "Cards_restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "BAD_REQUEST: id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate) ou ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Reativa um cartão arquivado (D12; idempotente)",
+        "tags": [
+          "cards"
+        ]
+      }
+    },
+    "/v1/contacts": {
+      "get": {
+        "description": "search filtra por parte do nome ou do e-mail, sem caixa.",
+        "operationId": "Contacts_findAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filtra por parte do nome ou do e-mail (sem caixa)",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "example": "joao",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/ContactResponseDto"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Página de contatos"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: page/limit/search inválidos"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lista os contatos (paginado, por nome)",
+        "tags": [
+          "contacts"
+        ]
+      },
+      "post": {
+        "operationId": "Contacts_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateContactDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponseDto"
+                }
+              }
+            },
+            "description": "Contato criado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = premium): exige o plano Premium"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONTACT_EMAIL_IN_USE: já existe contato do usuário com este e-mail"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Cria um contato (e-mail único por usuário, sem caixa)",
+        "tags": [
+          "contacts"
+        ]
+      }
+    },
+    "/v1/contacts/{id}": {
+      "delete": {
+        "operationId": "Contacts_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Contato removido"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = premium): exige o plano Premium; ACCESS_DENIED: contato de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONTACT_NOT_FOUND: contato inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONTACT_HAS_SPLITS: contato tem splits e não pode ser removido"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Remove um contato (bloqueado se tiver splits)",
+        "tags": [
+          "contacts"
+        ]
+      },
+      "get": {
+        "operationId": "Contacts_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponseDto"
+                }
+              }
+            },
+            "description": "Contato"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: contato de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONTACT_NOT_FOUND: contato inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Detalha um contato",
+        "tags": [
+          "contacts"
+        ]
+      },
+      "patch": {
+        "description": "email/phone null (ou vazio) limpam o campo; name não aceita null.",
+        "operationId": "Contacts_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateContactDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactResponseDto"
+                }
+              }
+            },
+            "description": "Contato atualizado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = premium): exige o plano Premium; ACCESS_DENIED: contato de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONTACT_NOT_FOUND: contato inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONTACT_EMAIL_IN_USE: já existe contato do usuário com este e-mail"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Edita um contato",
+        "tags": [
+          "contacts"
+        ]
+      }
+    },
+    "/v1/installments": {
+      "get": {
+        "description": "cardId inexistente ou de outro usuário → 200 com lista vazia (D28). dateFrom/dateTo filtram o vencimento. status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "operationId": "Installments_findAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Filtra pelo status derivado (cartão: razão da fatura; órfã: gravado)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/LedgerInstallmentStatus"
+            }
+          },
+          {
+            "description": "Vencimento inicial (YYYY-MM-DD)",
+            "in": "query",
+            "name": "dateFrom",
+            "required": false,
+            "schema": {
+              "example": "2026-03-01",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Vencimento final (YYYY-MM-DD)",
+            "in": "query",
+            "name": "dateTo",
+            "required": false,
+            "schema": {
+              "example": "2026-03-31",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cardId",
+            "required": false,
+            "schema": {
+              "example": "3f1c2a9e-8b7d-4c6e-9a1b-2d3e4f5a6b7c",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/InstallmentResponseDto"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: filtro inválido (ex.: dateFrom fora de YYYY-MM-DD)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lista as parcelas (status derivado do razão da fatura, paginado, por vencimento)",
+        "tags": [
+          "installments"
+        ]
+      }
+    },
+    "/v1/installments/{id}": {
+      "get": {
+        "description": "status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "operationId": "Installments_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallmentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "INSTALLMENT_NOT_FOUND: parcela inexistente ou de outro usuário"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Detalha uma parcela com status e valores derivados do razão",
+        "tags": [
+          "installments"
+        ]
+      },
+      "patch": {
+        "description": "Só parcela sem cartão; parcela de cartão é paga na fatura (D4). status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "operationId": "Installments_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateInstallmentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallmentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido (status ausente, null ou fora de pending/paid/overdue)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "INSTALLMENT_NOT_FOUND: parcela inexistente ou de outro usuário"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_INSTALLMENT_PAID_VIA_INVOICE: parcela de cartão; registre o pagamento na fatura (POST /v1/cards/:cardId/invoices/:month/payments)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Marca o status de uma parcela órfã legada (D18)",
+        "tags": [
+          "installments"
+        ]
+      }
+    },
+    "/v1/reports/cards/{cardId}/invoices/{month}": {
+      "get": {
+        "description": "status da fatura: paid → open → closed → partially_paid → unpaid (paid = tem itens, todos cobertos; open = antes do fechamento; closed = até o vencimento; partially_paid = vencida com algo coberto; unpaid = vencida sem nada coberto). status de parcela/encargo, derivado do razão: paid = totalmente coberto pelos pagamentos (FIFO); overdue = não totalmente coberto e vencimento da fatura antes de hoje; senão pending.",
+        "operationId": "Reports_getInvoice",
+        "parameters": [
+          {
+            "description": "Mês no formato YYYY-MM",
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "example": "2026-03",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "cardId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: cardId não-UUID ou month fora de YYYY-MM"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: cartão de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CARD_NOT_FOUND: cartão inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Fatura do cartão que vence em month (razão: itens, encargos, pagamentos, centavos)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/reports/monthly-summary/{month}": {
+      "get": {
+        "description": "byPaymentMethod: paymentMethod null = forma não informada (legado). byCategory: category null = sem categoria. byCard: cardId/cardName null = cartão removido.",
+        "operationId": "Reports_getMonthlySummary",
+        "parameters": [
+          {
+            "description": "Mês no formato YYYY-MM",
+            "in": "path",
+            "name": "month",
+            "required": true,
+            "schema": {
+              "example": "2026-03",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlySummaryResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: month fora de YYYY-MM"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Resumo do mês em regime de caixa (centavos; receivablesPendingCents null abaixo de premium)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/reports/receivables": {
+      "get": {
+        "operationId": "Reports_getReceivables",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ReceivablesStatusFilter"
+            }
+          },
+          {
+            "description": "Restringe a um contato",
+            "in": "query",
+            "name": "contactId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceivablesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: status fora de pending/paid/all ou contactId não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = premium): exige o plano Premium"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Quem me deve: splits por contato (contactId alheio/inexistente → vazio, nunca 404/403)",
+        "tags": [
+          "reports"
+        ]
+      }
+    },
+    "/v1/splits": {
+      "get": {
+        "description": "transactionId obrigatório. Transação inexistente ou de outro usuário → 200 com lista vazia.",
+        "operationId": "Splits_findAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Transação cujos splits serão listados",
+            "in": "query",
+            "name": "transactionId",
+            "required": true,
+            "schema": {
+              "example": "2b0d1c1e-8f1a-4c39-9d6e-0e0f7c2a9b11",
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/SplitResponseDto"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Página de splits"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: transactionId ausente/não-UUID ou page/limit inválidos"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lista os splits de uma transação (paginado, por nome do contato)",
+        "tags": [
+          "splits"
+        ]
+      },
+      "post": {
+        "description": "assignedAmountCents em centavos inteiros. Σ splits ≤ total da transação (e do item).",
+        "operationId": "Splits_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSplitDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitResponseDto"
+                }
+              }
+            },
+            "description": "Split criado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: corpo inválido (ex.: assignedAmountCents não inteiro); SPLIT_INVALID_TRANSACTION / SPLIT_INVALID_CONTACT / SPLIT_ITEM_NOT_IN_TRANSACTION: transação, contato ou item inexistente ou de outro usuário (resposta genérica, D30)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = premium): exige o plano Premium"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "SPLITS_EXCEED_TOTAL: soma dos splits ultrapassa o total da transação; SPLITS_EXCEED_ITEM: ultrapassa o total do item"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Atribui parte de uma transação (ou de um item) a um contato",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/v1/splits/{id}": {
+      "delete": {
+        "operationId": "Splits_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Split removido"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = premium): exige o plano Premium"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "SPLIT_NOT_FOUND: split inexistente ou de transação de outro usuário"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Remove um split",
+        "tags": [
+          "splits"
+        ]
+      },
+      "get": {
+        "operationId": "Splits_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitResponseDto"
+                }
+              }
+            },
+            "description": "Split"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "SPLIT_NOT_FOUND: split inexistente ou de transação de outro usuário"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Detalha um split",
+        "tags": [
+          "splits"
+        ]
+      },
+      "patch": {
+        "operationId": "Splits_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSplitDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitResponseDto"
+                }
+              }
+            },
+            "description": "Split atualizado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: id não-UUID ou corpo inválido (status ausente, null ou fora de pending/paid)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "SPLIT_NOT_FOUND: split inexistente ou de transação de outro usuário"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Marca o split como pago ou pendente (paidAt só na transição para pago)",
+        "tags": [
+          "splits"
+        ]
+      }
+    },
+    "/v1/transactions": {
+      "get": {
+        "description": "paymentMethod null = transação legada sem forma informada.",
+        "operationId": "Transactions_findAll",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TransactionType"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cardId",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data inicial inclusiva (YYYY-MM-DD)",
+            "in": "query",
+            "name": "dateFrom",
+            "required": false,
+            "schema": {
+              "example": "2026-11-29",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Data final inclusiva (YYYY-MM-DD)",
+            "in": "query",
+            "name": "dateTo",
+            "required": false,
+            "schema": {
+              "example": "2026-11-29",
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PaginatedResponseDto"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "items": {
+                            "$ref": "#/components/schemas/TransactionResponseDto"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: filtro inválido (ex.: dateFrom fora de YYYY-MM-DD)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Lista as transações (resumo, paginado, mais recentes primeiro)",
+        "tags": [
+          "transactions"
+        ]
+      },
+      "post": {
+        "description": "paymentMethod: com cardId só credit_card (padrão; outra forma → 422 CARD_REQUIRES_CREDIT_CARD_METHOD); sem cardId pix (padrão), cash, debit, transfer ou boleto (credit_card → 422 CREDIT_CARD_METHOD_REQUIRES_CARD). Na resposta, null = transação legada sem forma informada. Responde o detalhe (itens, parcelas e splits), lido depois de gravar. installments[].status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "operationId": "Transactions_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTransactionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: corpo inválido (ex.: totalAmountCents não inteiro); TRANSACTION_INVALID_CARD: cartão inexistente ou de outro usuário (genérico, D30)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "PLAN_REQUIRED (details.requiredPlan = intermediate): cardId exige o plano de cartões"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TRANSACTION_NOT_FOUND: transação excluída por outra requisição entre a gravação e a releitura do detalhe (a escrita aconteceu; corrida rara)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo (compra no cartão)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ITEMS_TOTAL_MISMATCH (Σ itens ≠ total), INSTALLMENTS_REQUIRE_CARD, CARD_REQUIRES_CREDIT_CARD_METHOD, CREDIT_CARD_METHOD_REQUIRES_CARD, CARD_ARCHIVED (D12) ou TOTAL_LESS_THAN_INSTALLMENTS (total em centavos < nº de parcelas, D29)"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Cria uma transação (com cardId: compra no cartão com parcelas, D29)",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/v1/transactions/{id}": {
+      "delete": {
+        "operationId": "Transactions_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Transação excluída (com itens, parcelas e splits)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "BAD_REQUEST: id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: transação de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TRANSACTION_NOT_FOUND: transação inexistente"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TRANSACTION_HAS_PENDING_SPLITS: alguém ainda deve parte da transação; CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Exclui uma transação (bloqueada com split pendente)",
+        "tags": [
+          "transactions"
+        ]
+      },
+      "get": {
+        "description": "paymentMethod null = transação legada sem forma informada. installments[].status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "operationId": "Transactions_findOne",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "BAD_REQUEST: id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: transação de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TRANSACTION_NOT_FOUND: transação inexistente"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Detalha uma transação com itens, parcelas (status derivado) e splits",
+        "tags": [
+          "transactions"
+        ]
+      },
+      "patch": {
+        "description": "paymentMethod só troca entre formas à vista (pix, cash, debit, transfer, boleto); compra no cartão (credit_card) não troca de forma e nenhuma vira credit_card (PAYMENT_METHOD_CHANGE_NOT_ALLOWED). Responde o detalhe, lido depois de gravar. installments[].status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "operationId": "Transactions_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransactionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED / BAD_REQUEST: corpo inválido ou id não-UUID"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCESS_DENIED: transação de outro usuário"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TRANSACTION_NOT_FOUND: transação inexistente; TRANSACTION_NOT_FOUND: transação excluída por outra requisição entre a gravação e a releitura do detalhe (a escrita aconteceu; corrida rara); CARD_NOT_FOUND: cartão da compra não encontrado no recálculo"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "CONCURRENT_UPDATE: conflito com outra requisição simultânea; tente de novo"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ITEMS_TOTAL_MISMATCH / SPLITS_EXCEED_TOTAL (itens ou splits ≠ novo total), TOTAL_LESS_THAN_INSTALLMENTS (D29), PURCHASE_COVERED_IN_CLOSED_INVOICE (D20), PURCHASE_DATE_IN_CLOSED_INVOICE (D24), CARD_REQUIRED_FOR_RECALC (legado sem cartão) ou PAYMENT_METHOD_CHANGE_NOT_ALLOWED"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Edita uma transação (valor/data recalculam as parcelas, D24/D26)",
+        "tags": [
+          "transactions"
+        ]
+      }
+    },
+    "/v1/users/me": {
+      "delete": {
+        "description": "Exige confirmation = \"EXCLUIR\" e login recente. 204 = tudo apagado; 202 = exclusão aceita e concluída em segundo plano.",
+        "operationId": "Users_deleteAccount",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccountDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Exclusão aceita; remoção do login em andamento"
+          },
+          "204": {
+            "description": "Conta excluída"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "ACCOUNT_DELETION_CONFIRMATION: confirmation diferente de \"EXCLUIR\" ou ausente; VALIDATION_FAILED: corpo malformado (confirmation não-string ou > 20 caracteres, campo extra)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN: token inválido; REAUTH_REQUIRED: login não recente"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "TOO_MANY_REQUESTS: limite excedido"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE: serviço indisponível; tente novamente"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Exclui a conta do usuário autenticado",
+        "tags": [
+          "users"
+        ]
+      },
+      "get": {
+        "operationId": "Users_getProfile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDto"
+                }
+              }
+            },
+            "description": "Perfil do titular"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Perfil do usuário autenticado",
+        "tags": [
+          "users"
+        ]
+      },
+      "patch": {
+        "description": "Campos opcionais; null explícito é rejeitado (400). Documento sem tipo (no corpo ou no perfil) é ignorado.",
+        "operationId": "Users_updateProfile",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponseDto"
+                }
+              }
+            },
+            "description": "Perfil atualizado"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "VALIDATION_FAILED: corpo inválido; DOCUMENT_UNAVAILABLE: documento não pode ser usado (resposta genérica, não revela se já está cadastrado)"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "MISSING_TOKEN / INVALID_TOKEN"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponseDto"
+                }
+              }
+            },
+            "description": "AUTH_PROVIDER_UNAVAILABLE — provedor de autenticação indisponível; tente de novo"
+          }
+        },
+        "security": [
+          {
+            "firebase-jwt": []
+          }
+        ],
+        "summary": "Atualiza o perfil do usuário autenticado",
+        "tags": [
+          "users"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Autenticação via Firebase",
+      "name": "auth"
+    },
+    {
+      "description": "Gestão de usuários",
+      "name": "users"
+    },
+    {
+      "description": "Cartões de crédito",
+      "name": "cards"
+    },
+    {
+      "description": "Transações e itens",
+      "name": "transactions"
+    },
+    {
+      "description": "Parcelas",
+      "name": "installments"
+    },
+    {
+      "description": "Divisão de custos",
+      "name": "splits"
+    },
+    {
+      "description": "Contatos para divisão de custos (Premium)",
+      "name": "contacts"
+    },
+    {
+      "description": "Investimentos",
+      "name": "assets"
+    },
+    {
+      "description": "Leitura de notas fiscais (Premium)",
+      "name": "ocr"
+    },
+    {
+      "description": "Visões: fatura do cartão, resumo mensal e quem me deve",
+      "name": "reports"
+    },
+    {
+      "description": "Health checks (liveness/readiness)",
+      "name": "health"
+    }
+  ]
+}

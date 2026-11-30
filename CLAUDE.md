@@ -28,11 +28,12 @@ Fonte única das regras, em `docs/knowledge/`. **Leia o documento antes de mexer
 | Módulo novo, entity/migration, dependência entre módulos, auth/sessão, cache, config | `docs/knowledge/architecture.md` | `architect` |
 | Firebase, Redis, BullMQ, HTTP de saída, SDK/pacote novo, webhooks | `docs/knowledge/integrations.md` | `integration-guard` |
 | Qualquer código (DTO, service, controller, testes, logs, dinheiro, datas) | `docs/knowledge/patterns.md` | `patterns` |
+| Endpoint, rota, DTO de entrada/saída, status code, Swagger, contrato consumido pelo frontend | `docs/knowledge/api-contract.md` | `api-contract` |
 
 Fluxo para funcionalidades:
 1. **Antes**: consulte `business-rules` e/ou `architect` (e `integration-guard` se houver integração). Lacunas de regra são perguntadas ao usuário, nunca decididas sozinho.
 2. **Implementação** com TDD seguindo `patterns.md`.
-3. **Depois**: rode os guardiões relevantes sobre o diff (sempre `patterns`; `business-rules` se tocou regra financeira; `architect` se mudou estrutura/dados; `integration-guard` se tocou integração) e corrija as violações antes de concluir.
+3. **Depois**: rode os guardiões relevantes sobre o diff (sempre `patterns`; `business-rules` se tocou regra financeira; `architect` se mudou estrutura/dados; `integration-guard` se tocou integração; `api-contract` se tocou controller, DTO, mapper, status ou guard de rota) e corrija as violações antes de concluir.
 
 ## Arquitetura
 Um módulo por domínio em `src/<dominio>/` com `entities/`, `dto/`, `*.service.ts`, `*.controller.ts`, `*.module.ts` e `*.service.spec.ts`.
@@ -55,7 +56,7 @@ Um módulo por domínio em `src/<dominio>/` com `entities/`, `dto/`, `*.service.
 
 ## Automações do Claude Code
 - Skills: `/new-module <nome> [plano]` (módulo CRUD completo no padrão) e `/create-migration <Nome>` (gera, revisa e valida em banco descartável).
-- Subagentes: guardiões `business-rules`, `architect`, `integration-guard`, `patterns` (somente leitura, veja acima); `security-reviewer` (IDOR, guards, LGPD) e `test-writer` (Jest no padrão do projeto).
+- Subagentes: guardiões `business-rules`, `architect`, `integration-guard`, `patterns`, `api-contract` (somente leitura, veja acima); `security-reviewer` (IDOR, guards, LGPD) e `test-writer` (Jest no padrão do projeto).
 - MCP: `context7` (`.mcp.json`) para documentação atualizada de NestJS/TypeORM/BullMQ.
 
 ## Cuidados

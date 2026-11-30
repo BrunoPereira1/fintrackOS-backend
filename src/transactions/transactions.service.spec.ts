@@ -15,7 +15,8 @@ import { InstallmentCalculatorService } from '../installments/installment-calcul
 import { CreditCard } from '../cards/entities/credit-card.entity';
 import { Plan } from '../users/enums/plan.enum';
 import { QueryFailedError } from 'typeorm';
-import { Installment } from '../installments/entities/installment.entity';
+import { Installment, InstallmentStatus } from '../installments/entities/installment.entity';
+import { Clock } from '../common/clock';
 import { ErrorMessages } from '../common/constants/error-messages';
 import { InvoiceLedgerQuery } from '../invoices/invoice-ledger.query';
 import { CardInvoiceDatesService } from '../invoices/card-invoice-dates.service';
@@ -106,7 +107,10 @@ describe('TransactionsService', () => {
       save: jest.fn(async (_entity: unknown, value: unknown) => value),
       getRepository: jest.fn(() => txRepo),
     };
-    txRepo.manager.transaction.mockImplementation(async (cb: (m: typeof em) => unknown) => cb(em));
+    // manager.transaction(cb) ou manager.transaction(isolationLevel, cb)
+    txRepo.manager.transaction.mockImplementation(async (...args: unknown[]) =>
+      (args[args.length - 1] as (m: typeof em) => unknown)(em),
+    );
     itemsRepo = { create: jest.fn() };
     cardsService = {
       findOne: jest.fn(),
@@ -125,6 +129,7 @@ describe('TransactionsService', () => {
         { provide: InstallmentCalculatorService, useValue: calculator },
         { provide: InvoiceLedgerQuery, useValue: ledgers },
         { provide: CardInvoiceDatesService, useValue: invoiceDates },
+        { provide: Clock, useValue: { today: () => '2026-04-20' } },
       ],
     }).compile();
 
@@ -139,7 +144,7 @@ describe('TransactionsService', () => {
 
       const result = await service.create(USER_ID, Plan.BASIC, {
         description: 'Supermercado',
-        totalAmount: 200,
+        totalAmountCents: 20000,
         date: '2026-04-01',
         type: TransactionType.VARIABLE,
       });
@@ -158,7 +163,7 @@ describe('TransactionsService', () => {
 
       await service.create(USER_ID, Plan.INTERMEDIATE, {
         description: 'TV',
-        totalAmount: 1200,
+        totalAmountCents: 120000,
         date: '2026-04-01',
         type: TransactionType.VARIABLE,
         cardId: 'card-uuid-1',
@@ -180,7 +185,7 @@ describe('TransactionsService', () => {
 
       await service.create(USER_ID, Plan.INTERMEDIATE, {
         description: 'TV',
-        totalAmount: 1200,
+        totalAmountCents: 120000,
         date: '2026-01-11',
         type: TransactionType.VARIABLE,
         cardId: 'card-uuid-1',
@@ -202,7 +207,7 @@ describe('TransactionsService', () => {
 
         await service.create(USER_ID, Plan.INTERMEDIATE, {
           description: 'Farmácia',
-          totalAmount: 89.9,
+          totalAmountCents: 8990,
           date: '2026-04-01',
           type: TransactionType.VARIABLE,
           cardId: 'card-uuid-1',
@@ -222,7 +227,7 @@ describe('TransactionsService', () => {
       await expect(
         service.create(USER_ID, Plan.BASIC, {
           description: 'Erro',
-          totalAmount: 100,
+          totalAmountCents: 10000,
           date: '2026-04-01',
           type: TransactionType.VARIABLE,
           installmentsCount: 3,
@@ -234,7 +239,7 @@ describe('TransactionsService', () => {
       await expect(
         service.create(USER_ID, Plan.BASIC, {
           description: 'TV',
-          totalAmount: 1200,
+          totalAmountCents: 120000,
           date: '2026-04-01',
           type: TransactionType.VARIABLE,
           cardId: 'card-uuid-1',
@@ -254,7 +259,7 @@ describe('TransactionsService', () => {
 
       await service.create(USER_ID, Plan.PREMIUM, {
         description: 'Mercado no cartão',
-        totalAmount: 100,
+        totalAmountCents: 10000,
         date: '2026-04-01',
         type: TransactionType.VARIABLE,
         cardId: 'card-uuid-1',
@@ -268,7 +273,7 @@ describe('TransactionsService', () => {
     describe('com cartão: sob a trava do cartão', () => {
       const cardPurchase = {
         description: 'TV',
-        totalAmount: 300,
+        totalAmountCents: 30000,
         date: '2026-04-01',
         type: TransactionType.VARIABLE,
         cardId: 'card-uuid-1',
@@ -368,6 +373,11 @@ describe('TransactionsService', () => {
           await expect(service.create(USER_ID, Plan.BASIC, cardPurchase)).rejects.toThrow(
             new ForbiddenException(ErrorMessages.PLAN_REQUIRED(Plan.INTERMEDIATE)),
           );
+          const err = await service.create(USER_ID, Plan.BASIC, cardPurchase).catch((e) => e);
+          expect((err as ForbiddenException).getResponse()).toMatchObject({
+            code: 'PLAN_REQUIRED',
+            details: { requiredPlan: Plan.INTERMEDIATE },
+          });
           expect(cardsService.lockOwned).not.toHaveBeenCalled();
         });
       });
@@ -375,7 +385,7 @@ describe('TransactionsService', () => {
       describe('D29: total em centavos menor que o número de parcelas', () => {
         it('R$ 0,02 em 3x → 422 sem travar o cartão nem gravar', async () => {
           await expect(
-            service.create(USER_ID, Plan.INTERMEDIATE, { ...cardPurchase, totalAmount: 0.02 }),
+            service.create(USER_ID, Plan.INTERMEDIATE, { ...cardPurchase, totalAmountCents: 2 }),
           ).rejects.toThrow(
             new UnprocessableEntityException(ErrorMessages.TOTAL_LESS_THAN_INSTALLMENTS),
           );
@@ -388,7 +398,10 @@ describe('TransactionsService', () => {
           txRepo.create.mockImplementation((x) => x);
           calculator.calculate.mockReturnValue([]);
 
-          await service.create(USER_ID, Plan.INTERMEDIATE, { ...cardPurchase, totalAmount: 0.03 });
+          await service.create(USER_ID, Plan.INTERMEDIATE, {
+            ...cardPurchase,
+            totalAmountCents: 3,
+          });
 
           expect(calculator.calculate).toHaveBeenCalledWith(
             expect.objectContaining({ totalAmount: 0.03, installmentsCount: 3 }),
@@ -401,7 +414,7 @@ describe('TransactionsService', () => {
           calculator.calculate.mockReturnValue([]);
           const { installmentsCount: _omit, ...upfront } = cardPurchase;
 
-          await service.create(USER_ID, Plan.INTERMEDIATE, { ...upfront, totalAmount: 0.01 });
+          await service.create(USER_ID, Plan.INTERMEDIATE, { ...upfront, totalAmountCents: 1 });
 
           expect(calculator.calculate).toHaveBeenCalledWith(
             expect.objectContaining({ totalAmount: 0.01, installmentsCount: 1 }),
@@ -448,6 +461,103 @@ describe('TransactionsService', () => {
     });
   });
 
+  describe('findDetail (GET /transactions/:id — parcelas com status derivado)', () => {
+    const stored = (over: Partial<Installment> = {}) =>
+      ({
+        id: 'inst-1',
+        number: 1,
+        totalInstallments: 1,
+        amount: '100.00',
+        dueDate: '2026-03-17',
+        closingDate: '2026-03-10',
+        status: InstallmentStatus.PENDING,
+        ...over,
+      }) as unknown as Installment;
+
+    it('compra no cartão: transação e razão no mesmo snapshot (REPEATABLE READ); estado pelo razão', async () => {
+      // "hoje" do razão = data do Clock do spec (2026-04-20): fatura 2026-03 venceu em 17/03
+      const ledger = ledgerOf({
+        today: '2026-04-20',
+        installments: [{ dueDate: '2026-03-17', closingDate: '2026-03-10' }],
+        payments: [{ amount: 40, invoiceMonth: '2026-03', paidOn: '2026-03-12' }],
+      });
+      ledgers.loadLedger.mockResolvedValue(ledger);
+      txRepo.findOne.mockResolvedValue({
+        ...mockTx(),
+        cardId: 'card-uuid-1',
+        installments: [stored()],
+      });
+
+      const { transaction, installmentStates } = await service.findDetail('tx-uuid-1', USER_ID);
+
+      expect(txRepo.manager.transaction).toHaveBeenCalledWith(
+        'REPEATABLE READ',
+        expect.any(Function),
+      );
+      expect(txRepo.findOne).toHaveBeenCalledWith({
+        where: { id: 'tx-uuid-1' },
+        relations: ['items', 'installments', 'splits', 'splits.contact'],
+      });
+      expect(ledgers.loadLedger).toHaveBeenCalledWith(USER_ID, 'card-uuid-1', em, '2026-04-20');
+      expect(transaction.id).toBe('tx-uuid-1');
+      // parcialmente coberta e fatura vencida → overdue (D6)
+      expect(installmentStates.get('inst-1')).toEqual({
+        status: 'overdue',
+        coveredAmount: 40,
+        remainingAmount: 60,
+      });
+    });
+
+    it('órfã legada (sem cartão): status gravado, pending vencida → overdue, sem ler razão (D18)', async () => {
+      txRepo.findOne.mockResolvedValue({
+        ...mockTx(),
+        cardId: null,
+        installments: [
+          stored(),
+          stored({ id: 'inst-2', number: 2, status: InstallmentStatus.PAID }),
+        ],
+      });
+
+      const { installmentStates } = await service.findDetail('tx-uuid-1', USER_ID);
+
+      expect(ledgers.loadLedger).not.toHaveBeenCalled();
+      expect(installmentStates.get('inst-1')).toEqual({
+        status: 'overdue',
+        coveredAmount: 0,
+        remainingAmount: 100,
+      });
+      expect(installmentStates.get('inst-2')).toEqual({
+        status: 'paid',
+        coveredAmount: 100,
+        remainingAmount: 0,
+      });
+    });
+
+    it('sem parcelas: nenhum razão lido, mapa vazio', async () => {
+      txRepo.findOne.mockResolvedValue(mockTx());
+      const { installmentStates } = await service.findDetail('tx-uuid-1', USER_ID);
+      expect(ledgers.loadLedger).not.toHaveBeenCalled();
+      expect(installmentStates.size).toBe(0);
+    });
+
+    it('inexistente → 404; de outro usuário → 403 sem ler o razão', async () => {
+      txRepo.findOne.mockResolvedValue(null);
+      await expect(service.findDetail('bad', USER_ID)).rejects.toThrow(
+        new NotFoundException(ErrorMessages.NOT_FOUND.TRANSACTION),
+      );
+      txRepo.findOne.mockResolvedValue({
+        ...mockTx(),
+        userId: 'other-user',
+        cardId: 'card-uuid-1',
+        installments: [stored()],
+      });
+      await expect(service.findDetail('tx-uuid-1', USER_ID)).rejects.toThrow(
+        new ForbiddenException(ErrorMessages.ACCESS_DENIED),
+      );
+      expect(ledgers.loadLedger).not.toHaveBeenCalled();
+    });
+  });
+
   describe('consistência de valores no create', () => {
     const base = {
       description: 'Mercado',
@@ -459,10 +569,10 @@ describe('TransactionsService', () => {
       await expect(
         service.create(USER_ID, Plan.BASIC, {
           ...base,
-          totalAmount: 100,
+          totalAmountCents: 10000,
           items: [
-            { name: 'Arroz', quantity: 2, unitPrice: 25 },
-            { name: 'Feijão', quantity: 1, unitPrice: 40 },
+            { name: 'Arroz', quantity: 2, unitPriceCents: 2500 },
+            { name: 'Feijão', quantity: 1, unitPriceCents: 4000 },
           ],
         }),
       ).rejects.toThrow(new UnprocessableEntityException(ErrorMessages.ITEMS_TOTAL_MISMATCH));
@@ -475,18 +585,30 @@ describe('TransactionsService', () => {
 
       await service.create(USER_ID, Plan.BASIC, {
         ...base,
-        totalAmount: 0.3,
+        totalAmountCents: 30,
         items: [
-          { name: 'A', quantity: 1, unitPrice: 0.1 },
-          { name: 'B', quantity: 1, unitPrice: 0.2 },
+          { name: 'A', quantity: 1, unitPriceCents: 10 },
+          { name: 'B', quantity: 1, unitPriceCents: 20 },
         ],
       });
       expect(txRepo.save).toHaveBeenCalled();
+      // Fronteira C3: a entity recebe o decimal exato (0,10 + 0,20 = 0,30)
+      expect(txRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          totalAmount: 0.3,
+          items: [
+            expect.objectContaining({ name: 'A', unitPrice: 0.1 }),
+            expect.objectContaining({ name: 'B', unitPrice: 0.2 }),
+          ],
+        }),
+      );
+      expect(txRepo.create.mock.calls[0][0]).not.toHaveProperty('totalAmountCents');
+      expect(itemsRepo.create.mock.calls[0][0]).not.toHaveProperty('unitPriceCents');
     });
 
     it('sem itens não valida soma', async () => {
       txRepo.create.mockReturnValue(mockTx());
-      await service.create(USER_ID, Plan.BASIC, { ...base, totalAmount: 100, items: [] });
+      await service.create(USER_ID, Plan.BASIC, { ...base, totalAmountCents: 10000, items: [] });
       expect(txRepo.save).toHaveBeenCalled();
     });
   });
@@ -534,7 +656,7 @@ describe('TransactionsService', () => {
       txRepo.findOne.mockResolvedValue(cardTx());
       txRepo.save.mockImplementation(async (x) => x);
 
-      await service.update('tx-uuid-1', USER_ID, { totalAmount: 300, date: '2026-01-05' });
+      await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 30000, date: '2026-01-05' });
 
       expect(calculator.calculate).not.toHaveBeenCalled();
     });
@@ -598,7 +720,7 @@ describe('TransactionsService', () => {
       txRepo.findOne.mockResolvedValue(cardTx());
       calculator.calculate.mockReturnValue(recalculated('2026-04', '2026-05', '2026-06') as never);
 
-      await service.update('tx-uuid-1', USER_ID, { totalAmount: 600, date: '2026-02-20' });
+      await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 60000, date: '2026-02-20' });
 
       expect(calculator.calculate).toHaveBeenCalledWith(
         expect.objectContaining({ totalAmount: 600, purchaseDate: '2026-02-20' }),
@@ -610,7 +732,7 @@ describe('TransactionsService', () => {
       txRepo.findOne.mockResolvedValue(cardTx());
 
       await expect(
-        service.update('tx-uuid-1', USER_ID, { totalAmount: 0.02, date: '2026-02-20' }),
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 2, date: '2026-02-20' }),
       ).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.TOTAL_LESS_THAN_INSTALLMENTS),
       );
@@ -623,7 +745,7 @@ describe('TransactionsService', () => {
       txRepo.findOne.mockResolvedValue(cardTx());
       calculator.calculate.mockReturnValue(recalculated('2026-04', '2026-05', '2026-06') as never);
 
-      await service.update('tx-uuid-1', USER_ID, { totalAmount: 0.03, date: '2026-02-20' });
+      await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 3, date: '2026-02-20' });
 
       expect(calculator.calculate).toHaveBeenCalledWith(
         expect.objectContaining({ totalAmount: 0.03, installmentsCount: 3 }),
@@ -634,7 +756,7 @@ describe('TransactionsService', () => {
     it('D29 não se aplica a transação sem parcelas (R$ 0,01 à vista)', async () => {
       txRepo.findOne.mockResolvedValue(mockTx());
 
-      const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 0.01 });
+      const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 1 });
 
       expect(result.totalAmount).toBe(0.01);
       expect(txRepo.save).toHaveBeenCalled();
@@ -660,7 +782,7 @@ describe('TransactionsService', () => {
       it('redistribui só os valores (floor, resto na última) sem recalcular datas', async () => {
         txRepo.findOne.mockResolvedValue(stored());
 
-        const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 100 });
+        const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 10000 });
 
         expect(calculator.calculate).not.toHaveBeenCalled();
         expect(em.delete).not.toHaveBeenCalled();
@@ -676,7 +798,7 @@ describe('TransactionsService', () => {
       it('D29: novo total menor que o número de parcelas (R$ 0,02 em 3x) → 422 sem gravar', async () => {
         txRepo.findOne.mockResolvedValue(stored());
 
-        await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 0.02 })).rejects.toThrow(
+        await expect(service.update('tx-uuid-1', USER_ID, { totalAmountCents: 2 })).rejects.toThrow(
           new UnprocessableEntityException(ErrorMessages.TOTAL_LESS_THAN_INSTALLMENTS),
         );
         expect(txRepo.save).not.toHaveBeenCalled();
@@ -685,7 +807,7 @@ describe('TransactionsService', () => {
       it('D29 limite: R$ 0,03 em 3x é aceito (R$ 0,01 por parcela)', async () => {
         txRepo.findOne.mockResolvedValue(stored());
 
-        const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 0.03 });
+        const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 3 });
 
         expect(result.installments.map((i) => i.amount)).toEqual([0.01, 0.01, 0.01]);
         expect(txRepo.save).toHaveBeenCalledWith(result);
@@ -696,7 +818,7 @@ describe('TransactionsService', () => {
         tx.installments = [...tx.installments].reverse();
         txRepo.findOne.mockResolvedValue(tx);
 
-        const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 100 });
+        const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 10000 });
 
         const byNumber = new Map(result.installments.map((i) => [i.number, i.amount]));
         expect([1, 2, 3].map((n) => byNumber.get(n))).toEqual([33.33, 33.33, 33.34]);
@@ -711,7 +833,7 @@ describe('TransactionsService', () => {
           }),
         );
 
-        const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+        const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
 
         expect(result.installments.map((i) => [i.amount, i.dueDate])).toEqual([
           [150, '2026-03-05'],
@@ -730,7 +852,9 @@ describe('TransactionsService', () => {
           }),
         );
 
-        await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
+        await expect(
+          service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+        ).rejects.toThrow(
           new UnprocessableEntityException(ErrorMessages.PURCHASE_COVERED_IN_CLOSED_INVOICE),
         );
         expect(txRepo.save).not.toHaveBeenCalled();
@@ -741,7 +865,7 @@ describe('TransactionsService', () => {
       txRepo.findOne.mockResolvedValue(cardTx());
       calculator.calculate.mockReturnValue(recalculated('2026-03') as never);
 
-      await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+      await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
 
       const lockTxCall = txRepo.findOne.mock.calls.findIndex(
         ([opts]) => opts.lock?.mode === 'pessimistic_write',
@@ -758,25 +882,25 @@ describe('TransactionsService', () => {
         .mockResolvedValueOnce(cardTx()) // leitura sem trava
         .mockResolvedValue(cardTx({ cardId: 'card-uuid-2' }));
 
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
-        new ConflictException(ErrorMessages.CONCURRENT_UPDATE),
-      );
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+      ).rejects.toThrow(new ConflictException(ErrorMessages.CONCURRENT_UPDATE));
       expect(txRepo.save).not.toHaveBeenCalled();
     });
 
     it('transação de outro usuário → 403 sem travar o cartão', async () => {
       txRepo.findOne.mockResolvedValue(cardTx({ userId: 'other-user' }));
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
-        ForbiddenException,
-      );
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+      ).rejects.toThrow(ForbiddenException);
       expect(cardsService.lockOwned).not.toHaveBeenCalled();
     });
 
     it('transação inexistente → 404', async () => {
       txRepo.findOne.mockResolvedValue(null);
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('transação sem cartão não trava cartão', async () => {
@@ -795,7 +919,9 @@ describe('TransactionsService', () => {
           ledgerOf({ today: '2026-03-15', installments: [closedMarch], payments: [{}] }),
         );
 
-        await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
+        await expect(
+          service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+        ).rejects.toThrow(
           new UnprocessableEntityException(ErrorMessages.PURCHASE_COVERED_IN_CLOSED_INVOICE),
         );
         expect(em.delete).not.toHaveBeenCalled();
@@ -811,7 +937,9 @@ describe('TransactionsService', () => {
             payments: [{ amount: 1 }],
           }),
         );
-        await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
+        await expect(
+          service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+        ).rejects.toThrow(
           new UnprocessableEntityException(ErrorMessages.PURCHASE_COVERED_IN_CLOSED_INVOICE),
         );
       });
@@ -827,7 +955,7 @@ describe('TransactionsService', () => {
           }),
         );
 
-        await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+        await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
         expect(txRepo.save).toHaveBeenCalled();
       });
 
@@ -838,7 +966,7 @@ describe('TransactionsService', () => {
           ledgerOf({ today: '2026-03-15', installments: [closedMarch] }),
         );
 
-        await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+        await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
         expect(txRepo.save).toHaveBeenCalled();
       });
 
@@ -853,7 +981,7 @@ describe('TransactionsService', () => {
           }),
         );
 
-        await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+        await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
         expect(txRepo.save).toHaveBeenCalled();
       });
     });
@@ -919,7 +1047,7 @@ describe('TransactionsService', () => {
         txRepo.findOne.mockResolvedValue(inMonths('2026-03'));
         ledgers.loadLedger.mockResolvedValue(ledgerOf({ today: '2026-03-15' }));
 
-        await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+        await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
         expect(calculator.calculate).not.toHaveBeenCalled();
         expect(em.delete).not.toHaveBeenCalled();
         expect(txRepo.save).toHaveBeenCalled();
@@ -952,7 +1080,7 @@ describe('TransactionsService', () => {
       } as CreditCard);
       calculator.calculate.mockReturnValue(recalculated('2026-03') as never);
 
-      await service.update('tx-uuid-1', USER_ID, { totalAmount: 450 });
+      await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 });
       expect(txRepo.save).toHaveBeenCalled();
     });
 
@@ -969,7 +1097,9 @@ describe('TransactionsService', () => {
           payments: [{}],
         }),
       );
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+      ).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.PURCHASE_COVERED_IN_CLOSED_INVOICE),
       );
     });
@@ -978,9 +1108,9 @@ describe('TransactionsService', () => {
       txRepo.manager.transaction.mockRejectedValue(
         new QueryFailedError('SQL', [], Object.assign(new Error('pg'), { code: '40P01' })),
       );
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 450 })).rejects.toThrow(
-        new ConflictException(ErrorMessages.CONCURRENT_UPDATE),
-      );
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 45000 }),
+      ).rejects.toThrow(new ConflictException(ErrorMessages.CONCURRENT_UPDATE));
     });
 
     it('data com hora no mesmo dia não conta como mudança de data', async () => {
@@ -993,7 +1123,7 @@ describe('TransactionsService', () => {
       txRepo.findOne.mockResolvedValue(
         cardTx({ installments: [], splits: [{ assignedAmount: '200.00' }] as never }),
       );
-      const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 200 });
+      const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 20000 });
       expect(result.totalAmount).toBe(200);
     });
 
@@ -1009,7 +1139,7 @@ describe('TransactionsService', () => {
       it('órfã legada (cardId null) com R$ 0,02 em 3x → TOTAL_LESS_THAN_INSTALLMENTS, não CARD_REQUIRED_FOR_RECALC', async () => {
         txRepo.findOne.mockResolvedValue(cardTx({ cardId: null }));
 
-        await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 0.02 })).rejects.toThrow(
+        await expect(service.update('tx-uuid-1', USER_ID, { totalAmountCents: 2 })).rejects.toThrow(
           new UnprocessableEntityException(ErrorMessages.TOTAL_LESS_THAN_INSTALLMENTS),
         );
         expect(txRepo.save).not.toHaveBeenCalled();
@@ -1025,7 +1155,7 @@ describe('TransactionsService', () => {
           }),
         );
 
-        await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 0.02 })).rejects.toThrow(
+        await expect(service.update('tx-uuid-1', USER_ID, { totalAmountCents: 2 })).rejects.toThrow(
           new UnprocessableEntityException(ErrorMessages.TOTAL_LESS_THAN_INSTALLMENTS),
         );
         expect(ledgers.loadLedger).not.toHaveBeenCalled();
@@ -1056,9 +1186,9 @@ describe('TransactionsService', () => {
         }),
       );
 
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 250 })).rejects.toThrow(
-        new UnprocessableEntityException(ErrorMessages.ITEMS_TOTAL_MISMATCH),
-      );
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 25000 }),
+      ).rejects.toThrow(new UnprocessableEntityException(ErrorMessages.ITEMS_TOTAL_MISMATCH));
     });
 
     it('rejeita novo total menor que a soma dos splits já atribuídos', async () => {
@@ -1069,16 +1199,16 @@ describe('TransactionsService', () => {
         }),
       );
 
-      await expect(service.update('tx-uuid-1', USER_ID, { totalAmount: 200 })).rejects.toThrow(
-        new UnprocessableEntityException(ErrorMessages.SPLITS_EXCEED_TOTAL),
-      );
+      await expect(
+        service.update('tx-uuid-1', USER_ID, { totalAmountCents: 20000 }),
+      ).rejects.toThrow(new UnprocessableEntityException(ErrorMessages.SPLITS_EXCEED_TOTAL));
     });
 
     it('transação sem cartão e sem parcelas muda de valor livremente', async () => {
       txRepo.findOne.mockResolvedValue(cardTx({ cardId: null, installments: [] }));
       txRepo.save.mockImplementation(async (x) => x);
 
-      const result = await service.update('tx-uuid-1', USER_ID, { totalAmount: 999 });
+      const result = await service.update('tx-uuid-1', USER_ID, { totalAmountCents: 99900 });
 
       expect(result.totalAmount).toBe(999);
       expect(calculator.calculate).not.toHaveBeenCalled();
@@ -1259,7 +1389,7 @@ describe('TransactionsService', () => {
     ];
     const base = {
       description: 'Compra',
-      totalAmount: 100,
+      totalAmountCents: 10000,
       date: '2026-04-01',
       type: TransactionType.VARIABLE,
     };

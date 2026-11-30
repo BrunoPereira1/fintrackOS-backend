@@ -35,8 +35,6 @@ export interface InstallmentProgress {
   nextDueDate: string | null;
 }
 
-const fromCents = (cents: number) => cents / 100;
-
 function matchesFilter(status: SplitStatus, filter: ReceivablesStatusFilter): boolean {
   return filter === 'all' || status === (filter as string);
 }
@@ -112,7 +110,7 @@ export function buildReceivables(input: {
           transactionId: r.transactionId,
           description: r.description,
           transactionDate: r.transactionDate,
-          amount: fromCents(toCents(r.assignedAmount)),
+          amountCents: toCents(r.assignedAmount),
           status: r.status,
           paidAt: r.paidAt,
           installments: installmentProgress(
@@ -137,12 +135,9 @@ export function buildReceivables(input: {
     { pending: 0, paid: 0 },
   );
 
+  // Fronteira da API (C3): centavos inteiros, sem voltar a reais
   return {
-    totals: { pending: fromCents(totals.pending), paid: fromCents(totals.paid) },
-    contacts: contacts.map(({ pendingCents, paidCents, ...c }) => ({
-      ...c,
-      pending: fromCents(pendingCents),
-      paid: fromCents(paidCents),
-    })),
+    totals: { pendingCents: totals.pending, paidCents: totals.paid },
+    contacts,
   };
 }

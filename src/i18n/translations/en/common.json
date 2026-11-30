@@ -5,7 +5,9 @@
     "notFound": "Resource not found",
     "internalError": "Internal server error",
     "planRequired": "This feature requires the {plan} plan",
-    "documentUnavailable": "Document cannot be used"
+    "documentUnavailable": "Document cannot be used",
+    "reauthRequired": "Please sign in again to confirm this action",
+    "accountDeletionConfirmation": "Type EXCLUIR to confirm the account deletion"
   },
   "success": {
     "created": "Created successfully",

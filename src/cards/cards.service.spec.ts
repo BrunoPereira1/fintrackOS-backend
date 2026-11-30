@@ -105,7 +105,8 @@ describe('CardsService', () => {
 
   describe('create', () => {
     it('creates and saves a card, returning balances of an empty ledger', async () => {
-      const card = mockCard();
+      // o banco devolve o decimal gravado ('5000.50'), que volta como os mesmos centavos
+      const card = mockCard({ creditLimit: '5000.50' as unknown as number });
       repo.create.mockReturnValue(card);
       repo.save.mockResolvedValue(card);
 
@@ -114,18 +115,27 @@ describe('CardsService', () => {
         brand: CardBrand.VISA,
         closingDay: 10,
         dueDay: 17,
-        creditLimit: 5000,
+        creditLimitCents: 500050,
       });
 
-      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: USER_ID }));
+      // centavos da API → reais na coluna decimal; nada de `creditLimitCents` na entity
+      expect(repo.create).toHaveBeenCalledWith({
+        name: 'Nubank',
+        brand: CardBrand.VISA,
+        closingDay: 10,
+        dueDay: 17,
+        creditLimit: 5000.5,
+        userId: USER_ID,
+      });
       expect(result).toMatchObject({
         id: card.id,
-        creditLimit: 5000,
+        creditLimitCents: 500050,
         archivedAt: null,
-        outstanding: 0,
-        credit: 0,
-        availableLimit: 5000,
+        outstandingCents: 0,
+        creditCents: 0,
+        availableLimitCents: 500050,
       });
+      expect(result).not.toHaveProperty('userId');
     });
   });
 
@@ -147,8 +157,10 @@ describe('CardsService', () => {
         cardIds: ['a', 'b'],
         today: TODAY,
       });
-      expect(result.map((c) => [c.id, c.outstanding, c.credit, c.availableLimit])).toEqual([
-        ['a', 200, 0, 4800],
+      expect(
+        result.map((c) => [c.id, c.outstandingCents, c.creditCents, c.availableLimitCents]),
+      ).toEqual([
+        ['a', 20000, 0, 480000],
         // sem razão carregado (sem lançamentos) e limite 0 → availableLimit null (D11)
         ['b', 0, 0, null],
       ]);
@@ -190,7 +202,11 @@ describe('CardsService', () => {
       repo.findOne.mockResolvedValue(mockCard());
       ledgers.loadLedgers.mockResolvedValue(new Map([['card-uuid-1', ledgerWithDebt()]]));
       const result = await service.findOneWithBalance('card-uuid-1', USER_ID);
-      expect(result).toMatchObject({ outstanding: 200, credit: 0, availableLimit: 4800 });
+      expect(result).toMatchObject({
+        outstandingCents: 20000,
+        creditCents: 0,
+        availableLimitCents: 480000,
+      });
       expect(ledgers.loadLedgers).toHaveBeenCalledWith(USER_ID, {
         cardIds: ['card-uuid-1'],
         today: TODAY,
@@ -256,6 +272,15 @@ describe('CardsService', () => {
       expect(emRepo.save).toHaveBeenCalledWith(expect.objectContaining({ name: 'Novo' }));
       expect(installments.rescheduleOpenInvoices).not.toHaveBeenCalled();
       expect(result.name).toBe('Novo');
+    });
+
+    it('creditLimitCents vira creditLimit em reais na entity (sem campo Cents salvo)', async () => {
+      emRepo.findOne.mockResolvedValue(mockCard());
+      const result = await service.update('card-uuid-1', USER_ID, { creditLimitCents: 123456789 });
+      const saved = emRepo.save.mock.calls[0][0] as CreditCard;
+      expect(saved.creditLimit).toBe(1234567.89);
+      expect(saved).not.toHaveProperty('creditLimitCents');
+      expect(result.creditLimitCents).toBe(123456789);
     });
 
     it('D14: mudou closingDay/dueDay → ajusta parcelas de faturas não fechadas, no mesmo em', async () => {
@@ -382,7 +407,7 @@ describe('CardsService', () => {
       const result = await service.restore('card-uuid-1', USER_ID);
       expect(emRepo.save).toHaveBeenCalledWith(expect.objectContaining({ archivedAt: null }));
       expect(result.archivedAt).toBeNull();
-      expect(result.availableLimit).toBe(5000);
+      expect(result.availableLimitCents).toBe(500000);
     });
 
     it('cartão inexistente → 404', async () => {

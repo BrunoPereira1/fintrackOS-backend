@@ -20,9 +20,26 @@ describe('isSwaggerEnabled', () => {
     expect(isSwaggerEnabled({})).toBe(true);
   });
 
-  it('desabilita em produção, salvo SWAGGER_ENABLED=true', () => {
-    expect(isSwaggerEnabled({ NODE_ENV: 'production' })).toBe(false);
-    expect(isSwaggerEnabled({ NODE_ENV: 'production', SWAGGER_ENABLED: 'false' })).toBe(false);
-    expect(isSwaggerEnabled({ NODE_ENV: 'production', SWAGGER_ENABLED: 'true' })).toBe(true);
+  it('habilita em staging e homologation (mesmo com NODE_ENV=production)', () => {
+    expect(isSwaggerEnabled({ NODE_ENV: 'production', APP_ENV: 'staging' })).toBe(true);
+    expect(isSwaggerEnabled({ NODE_ENV: 'production', APP_ENV: 'homologation' })).toBe(true);
   });
+
+  it('desabilita em produção, salvo SWAGGER_ENABLED=true', () => {
+    const base = { NODE_ENV: 'production', APP_ENV: 'production' };
+    expect(isSwaggerEnabled(base)).toBe(false);
+    expect(isSwaggerEnabled({ ...base, SWAGGER_ENABLED: 'false' })).toBe(false);
+    expect(isSwaggerEnabled({ ...base, SWAGGER_ENABLED: 'true' })).toBe(true);
+  });
+
+  it.each(['development', 'staging', 'homologation'])(
+    'SWAGGER_ENABLED=false explícito desliga em %s',
+    (appEnv) => {
+      const env = { NODE_ENV: 'production', APP_ENV: appEnv };
+      expect(isSwaggerEnabled({ ...env, SWAGGER_ENABLED: 'false' })).toBe(false);
+      expect(isSwaggerEnabled({ ...env, SWAGGER_ENABLED: ' FALSE ' })).toBe(false);
+      expect(isSwaggerEnabled(env)).toBe(true);
+      expect(isSwaggerEnabled({ ...env, SWAGGER_ENABLED: '' })).toBe(true);
+    },
+  );
 });

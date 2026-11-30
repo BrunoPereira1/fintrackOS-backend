@@ -28,6 +28,7 @@ import { CardInvoicesService } from '../src/cards/card-invoices.service';
 import { InvoicePayment } from '../src/invoices/entities/invoice-payment.entity';
 import { User } from '../src/users/entities/user.entity';
 import { Plan } from '../src/users/enums/plan.enum';
+import { toCents } from '../src/common/money';
 
 /**
  * Fatura e resumo mensal contra o Postgres real (queries, joins, datas e isolamento).
@@ -79,7 +80,7 @@ describe('Relatórios (e2e, banco real)', () => {
   ) =>
     transactions.create(userId, Plan.PREMIUM, {
       description: 'Compra e2e',
-      totalAmount,
+      totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
       date,
       type: TransactionType.VARIABLE,
       ...opts,
@@ -158,13 +159,13 @@ describe('Relatórios (e2e, banco real)', () => {
         closingDate: '2026-02-25',
         dueDate: '2026-03-05',
         status: 'unpaid', // 05/03 passou, nada coberto
-        installmentsTotal: 189.9,
-        chargesTotal: 0,
-        paymentsTotal: 0,
-        coveredAmount: 0,
-        remaining: 189.9,
-        previousBalance: 100, // fevereiro (venceu 05/02) não pago
-        amountDue: 289.9,
+        installmentsTotalCents: 18990,
+        chargesTotalCents: 0,
+        paymentsTotalCents: 0,
+        coveredAmountCents: 0,
+        remainingCents: 18990,
+        previousBalanceCents: 10000, // fevereiro (venceu 05/02) não pago
+        amountDueCents: 28990,
         charges: [],
         payments: [],
       });
@@ -174,13 +175,13 @@ describe('Relatórios (e2e, banco real)', () => {
           i.purchaseDate,
           i.number,
           i.totalInstallments,
-          i.amount,
+          i.amountCents,
           i.category,
           i.description,
         ]),
       ).toEqual([
-        ['2026-01-20', 2, 3, 100, 'Casa', 'Compra e2e'],
-        ['2026-02-24', 1, 1, 89.9, 'Farmácia', 'Compra e2e'],
+        ['2026-01-20', 2, 3, 10000, 'Casa', 'Compra e2e'],
+        ['2026-02-24', 1, 1, 8990, 'Farmácia', 'Compra e2e'],
       ]);
       expect(
         invoice.items.every(
@@ -188,40 +189,42 @@ describe('Relatórios (e2e, banco real)', () => {
             i.dueDate === '2026-03-05' &&
             i.closingDate === '2026-02-25' &&
             i.status === 'overdue' &&
-            i.coveredAmount === 0 &&
-            i.remainingAmount === i.amount,
+            i.coveredAmountCents === 0 &&
+            i.remainingAmountCents === i.amountCents,
         ),
       ).toBe(true);
     });
 
     it('pagamento parcial quita fevereiro primeiro (FIFO) e o saldo rola: partially_paid', async () => {
-      await cardInvoices.addPayment(card25x5.id, user.id, '2026-03', { amount: 189.9 });
+      await cardInvoices.addPayment(card25x5.id, user.id, '2026-03', { amountCents: 18990 });
 
       const feb = await reports.getInvoice(user.id, card25x5.id, '2026-02');
-      expect(feb).toMatchObject({ status: 'paid', remaining: 0, amountDue: 0 });
+      expect(feb).toMatchObject({ status: 'paid', remainingCents: 0, amountDueCents: 0 });
 
       const invoice = await reports.getInvoice(user.id, card25x5.id, '2026-03');
       expect(invoice).toMatchObject({
         status: 'partially_paid',
-        paymentsTotal: 189.9,
-        coveredAmount: 89.9,
-        remaining: 100,
-        previousBalance: 0,
-        amountDue: 100,
+        paymentsTotalCents: 18990,
+        coveredAmountCents: 8990,
+        remainingCents: 10000,
+        previousBalanceCents: 0,
+        amountDueCents: 10000,
       });
-      expect(invoice.items.map((i) => [i.status, i.coveredAmount, i.remainingAmount])).toEqual([
-        ['overdue', 89.9, 10.1],
-        ['overdue', 0, 89.9],
+      expect(
+        invoice.items.map((i) => [i.status, i.coveredAmountCents, i.remainingAmountCents]),
+      ).toEqual([
+        ['overdue', 8990, 1010],
+        ['overdue', 0, 8990],
       ]);
       expect(invoice.payments).toEqual([
-        { id: expect.any(String), amount: 189.9, paidOn: TODAY, paidLate: true }, // após 05/03
+        { id: expect.any(String), amountCents: 18990, paidOn: TODAY, paidLate: true }, // após 05/03
       ]);
     });
 
     it('quitando o restante a fatura fica paid', async () => {
-      await cardInvoices.addPayment(card25x5.id, user.id, '2026-03', { amount: 100 });
+      await cardInvoices.addPayment(card25x5.id, user.id, '2026-03', { amountCents: 10000 });
       const invoice = await reports.getInvoice(user.id, card25x5.id, '2026-03');
-      expect(invoice).toMatchObject({ status: 'paid', remaining: 0, amountDue: 0 });
+      expect(invoice).toMatchObject({ status: 'paid', remainingCents: 0, amountDueCents: 0 });
       expect(invoice.items.every((i) => i.status === 'paid')).toBe(true);
     });
 
@@ -231,14 +234,18 @@ describe('Relatórios (e2e, banco real)', () => {
         closingDate: '2026-03-10',
         dueDate: '2026-03-17',
         status: 'open', // hoje (08/03) é antes do fechamento (10/03)
-        installmentsTotal: 100,
-        remaining: 100,
+        installmentsTotalCents: 10000,
+        remainingCents: 10000,
       });
       expect(march.items[0].status).toBe('pending');
 
       // D10: março (100 em aberto) ainda não venceu → não aparece como saldo anterior em abril
       const april = await reports.getInvoice(user.id, card10x17.id, '2026-04');
-      expect(april).toMatchObject({ previousBalance: 0, remaining: 100, amountDue: 100 });
+      expect(april).toMatchObject({
+        previousBalanceCents: 0,
+        remainingCents: 10000,
+        amountDueCents: 10000,
+      });
     });
 
     it('mês sem itens devolve fatura vazia pelas datas do cartão', async () => {
@@ -249,8 +256,8 @@ describe('Relatórios (e2e, banco real)', () => {
         status: 'open',
         items: [],
         charges: [],
-        installmentsTotal: 0,
-        remaining: 0,
+        installmentsTotalCents: 0,
+        remainingCents: 0,
       });
     });
 
@@ -273,16 +280,16 @@ describe('Relatórios (e2e, banco real)', () => {
         await buy(invUser.id, 200, '2026-02-05', { cardId: card.id }); // vence 17/02
         // janeiro pago depois do vencimento (17/01)
         await cardInvoices.addPayment(card.id, invUser.id, '2026-01', {
-          amount: 100,
+          amountCents: 10000,
           paidOn: '2026-01-20',
         });
         await cardInvoices.addCharge(card.id, invUser.id, '2026-02', {
-          amount: 5,
+          amountCents: 500,
           description: 'IOF',
         });
         // fevereiro pago a maior (305 devidos) em dia → 45 de crédito
         await cardInvoices.addPayment(card.id, invUser.id, '2026-02', {
-          amount: 250,
+          amountCents: 25000,
           paidOn: '2026-02-15',
         });
       });
@@ -300,22 +307,22 @@ describe('Relatórios (e2e, banco real)', () => {
         const feb = await reports.getInvoice(invUser.id, card.id, '2026-02');
         expect(feb).toMatchObject({
           status: 'paid',
-          installmentsTotal: 200,
-          chargesTotal: 5,
-          paymentsTotal: 250,
-          coveredAmount: 205,
-          remaining: 0,
-          amountDue: 0,
+          installmentsTotalCents: 20000,
+          chargesTotalCents: 500,
+          paymentsTotalCents: 25000,
+          coveredAmountCents: 20500,
+          remainingCents: 0,
+          amountDueCents: 0,
         });
         expect(feb.charges).toEqual([
           {
             id: expect.any(String),
-            amount: 5,
+            amountCents: 500,
             description: 'IOF',
             createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
             status: 'paid',
-            coveredAmount: 5,
-            remainingAmount: 0,
+            coveredAmountCents: 500,
+            remainingAmountCents: 0,
           },
         ]);
       });
@@ -323,17 +330,25 @@ describe('Relatórios (e2e, banco real)', () => {
       it('excedente vira crédito: compra nova nasce coberta; encargo em fatura quitada fica descoberto', async () => {
         await buy(invUser.id, 30, '2026-03-01', { cardId: card.id }); // fatura de março (aberta)
         let march = await reports.getInvoice(invUser.id, card.id, '2026-03');
-        expect(march).toMatchObject({ status: 'paid', coveredAmount: 30, remaining: 0 });
+        expect(march).toMatchObject({
+          status: 'paid',
+          coveredAmountCents: 3000,
+          remainingCents: 0,
+        });
 
-        await cardInvoices.addCharge(card.id, invUser.id, '2026-03', { amount: 20 });
+        await cardInvoices.addCharge(card.id, invUser.id, '2026-03', { amountCents: 2000 });
         march = await reports.getInvoice(invUser.id, card.id, '2026-03');
         // crédito restante (15) cobre parte do encargo; só o encargo fica descoberto
-        expect(march).toMatchObject({ status: 'open', remaining: 5, coveredAmount: 45 });
-        expect(march.items[0]).toMatchObject({ status: 'paid', remainingAmount: 0 });
+        expect(march).toMatchObject({
+          status: 'open',
+          remainingCents: 500,
+          coveredAmountCents: 4500,
+        });
+        expect(march.items[0]).toMatchObject({ status: 'paid', remainingAmountCents: 0 });
         expect(march.charges[0]).toMatchObject({
           description: null,
-          coveredAmount: 15,
-          remainingAmount: 5,
+          coveredAmountCents: 1500,
+          remainingAmountCents: 500,
           status: 'pending',
         });
       });
@@ -341,7 +356,11 @@ describe('Relatórios (e2e, banco real)', () => {
       it('cartão arquivado continua com a fatura legível', async () => {
         await moduleRef.get(CardsService).archive(card.id, invUser.id);
         const feb = await reports.getInvoice(invUser.id, card.id, '2026-02');
-        expect(feb).toMatchObject({ cardName: 'Crédito', status: 'paid', installmentsTotal: 200 });
+        expect(feb).toMatchObject({
+          cardName: 'Crédito',
+          status: 'paid',
+          installmentsTotalCents: 20000,
+        });
       });
     });
   });
@@ -353,40 +372,50 @@ describe('Relatórios (e2e, banco real)', () => {
       // parcelas de março: 100 + 89.9 (Nubank, cobertas pelos pagamentos da fatura) + 100 (Inter)
       // + 70 (cartão removido: órfã, status gravado pending)
       expect(summary.totals).toEqual({
-        spent: 405.4,
-        cardInstallments: 359.9,
-        cardCharges: 0,
-        upfront: 45.5,
+        spentCents: 40540,
+        cardInstallmentsCents: 35990,
+        cardChargesCents: 0,
+        upfrontCents: 4550,
       });
-      expect(summary.installments).toEqual({ paid: 189.9, pending: 170, overdue: 0 });
+      expect(summary.installments).toEqual({
+        paidCents: 18990,
+        pendingCents: 17000,
+        overdueCents: 0,
+      });
       // pagamentos de fatura com paidOn em março (189.9 + 100, hoje) + à vista (45.5)
-      expect(summary.paidInMonth).toBe(335.4);
+      expect(summary.paidInMonthCents).toBe(33540);
       expect(summary.byCategory).toEqual([
-        { category: 'Casa', amount: 170 },
-        { category: 'Mercado', amount: 145.5 },
-        { category: 'Farmácia', amount: 89.9 },
+        { category: 'Casa', amountCents: 17000 },
+        { category: 'Mercado', amountCents: 14550 },
+        { category: 'Farmácia', amountCents: 8990 },
       ]);
       expect(summary.byCard).toEqual([
-        { cardId: card25x5.id, cardName: 'Nubank', amount: 189.9 },
-        { cardId: card10x17.id, cardName: 'Inter', amount: 100 },
-        { cardId: null, cardName: null, amount: 70 },
+        { cardId: card25x5.id, cardName: 'Nubank', amountCents: 18990 },
+        { cardId: card10x17.id, cardName: 'Inter', amountCents: 10000 },
+        { cardId: null, cardName: null, amountCents: 7000 },
       ]);
       // sem forma informada no create → pix (D15); compras de cartão não entram aqui
-      expect(summary.byPaymentMethod).toEqual([{ paymentMethod: PaymentMethod.PIX, amount: 45.5 }]);
-      expect(summary.receivablesPending).toBe(0);
+      expect(summary.byPaymentMethod).toEqual([
+        { paymentMethod: PaymentMethod.PIX, amountCents: 4550 },
+      ]);
+      expect(summary.receivablesPendingCents).toBe(0);
     });
 
     it('abaixo de premium, "a receber" vem null', async () => {
       const summary = await reports.getMonthlySummary(user.id, Plan.INTERMEDIATE, '2026-03');
-      expect(summary.receivablesPending).toBeNull();
-      expect(summary.totals.spent).toBe(405.4);
+      expect(summary.receivablesPendingCents).toBeNull();
+      expect(summary.totals.spentCents).toBe(40540);
     });
 
     it('fevereiro: parcela de cartão coberta (FIFO) e órfã vencida pelo status gravado', async () => {
       const summary = await reports.getMonthlySummary(user.id, Plan.PREMIUM, '2026-02');
       // 100 (Nubank 05/02, coberta pelo pagamento lançado em março) + 30 (órfã pending, 17/02)
-      expect(summary.installments).toEqual({ paid: 100, pending: 30, overdue: 30 });
-      expect(summary.paidInMonth).toBe(0); // pagamentos foram em março
+      expect(summary.installments).toEqual({
+        paidCents: 10000,
+        pendingCents: 3000,
+        overdueCents: 3000,
+      });
+      expect(summary.paidInMonthCents).toBe(0); // pagamentos foram em março
     });
   });
 
@@ -422,31 +451,31 @@ describe('Relatórios (e2e, banco real)', () => {
     it('pix no último dia do mês (31/03) entra em março; 01/04 fica de fora', async () => {
       const summary = await reports.getMonthlySummary(edgeUser.id, Plan.PREMIUM, '2026-03');
       expect(summary.totals).toEqual({
-        spent: 62.34,
-        cardInstallments: 50,
-        cardCharges: 0,
-        upfront: 12.34,
+        spentCents: 6234,
+        cardInstallmentsCents: 5000,
+        cardChargesCents: 0,
+        upfrontCents: 1234,
       });
       expect(summary.byCategory).toEqual([
-        { category: 'Loja', amount: 50 },
-        { category: 'Pix', amount: 12.34 },
+        { category: 'Loja', amountCents: 5000 },
+        { category: 'Pix', amountCents: 1234 },
       ]);
     });
 
     it('status gravado de parcela de cartão é ignorado: vale o razão (vence 17/03 → pending)', async () => {
       const summary = await reports.getMonthlySummary(edgeUser.id, Plan.PREMIUM, '2026-03');
-      expect(summary.installments).toEqual({ paid: 0, pending: 50, overdue: 0 });
+      expect(summary.installments).toEqual({ paidCents: 0, pendingCents: 5000, overdueCents: 0 });
     });
 
     it('BASIC rebaixado: parcelas do cartão antigo aparecem e "a receber" vem null', async () => {
       const summary = await reports.getMonthlySummary(downgradedUser.id, Plan.BASIC, '2026-03');
-      expect(summary.receivablesPending).toBeNull();
-      expect(summary.totals.cardInstallments).toBeGreaterThan(0);
+      expect(summary.receivablesPendingCents).toBeNull();
+      expect(summary.totals.cardInstallmentsCents).toBeGreaterThan(0);
       expect(summary.totals).toEqual({
-        spent: 40,
-        cardInstallments: 40,
-        cardCharges: 0,
-        upfront: 0,
+        spentCents: 4000,
+        cardInstallmentsCents: 4000,
+        cardChargesCents: 0,
+        upfrontCents: 0,
       });
     });
   });
@@ -487,18 +516,18 @@ describe('Relatórios (e2e, banco real)', () => {
     it('resumo: upfront e byPaymentMethod (null = legado), cartão fora da quebra', async () => {
       const summary = await reports.getMonthlySummary(pmUser.id, Plan.BASIC, '2026-03');
       expect(summary.totals).toEqual({
-        spent: 258.79,
-        cardInstallments: 100,
-        cardCharges: 0,
-        upfront: 158.79,
+        spentCents: 25879,
+        cardInstallmentsCents: 10000,
+        cardChargesCents: 0,
+        upfrontCents: 15879,
       });
       expect(summary.byPaymentMethod).toEqual([
-        { paymentMethod: PaymentMethod.CASH, amount: 80 },
-        { paymentMethod: null, amount: 40 },
-        { paymentMethod: PaymentMethod.DEBIT, amount: 25.5 },
-        { paymentMethod: PaymentMethod.BOLETO, amount: 9.99 },
-        { paymentMethod: PaymentMethod.TRANSFER, amount: 3 },
-        { paymentMethod: PaymentMethod.PIX, amount: 0.3 },
+        { paymentMethod: PaymentMethod.CASH, amountCents: 8000 },
+        { paymentMethod: null, amountCents: 4000 },
+        { paymentMethod: PaymentMethod.DEBIT, amountCents: 2550 },
+        { paymentMethod: PaymentMethod.BOLETO, amountCents: 999 },
+        { paymentMethod: PaymentMethod.TRANSFER, amountCents: 300 },
+        { paymentMethod: PaymentMethod.PIX, amountCents: 30 },
       ]);
     });
 
@@ -511,7 +540,7 @@ describe('Relatórios (e2e, banco real)', () => {
       const summary = await reports.getMonthlySummary(pmUser.id, Plan.BASIC, '2026-03');
       expect(summary.byPaymentMethod[0]).toEqual({
         paymentMethod: PaymentMethod.CASH,
-        amount: 120,
+        amountCents: 12000,
       });
       expect(summary.byPaymentMethod.some((g) => g.paymentMethod === null)).toBe(false);
     });
@@ -557,12 +586,12 @@ describe('Relatórios (e2e, banco real)', () => {
       });
       // Fevereiro parcialmente pago em 01/03 (60 de 100)
       await cardInvoices.addPayment(card.id, payUser.id, '2026-02', {
-        amount: 60,
+        amountCents: 6000,
         paidOn: '2026-03-01',
       });
       // Encargo na fatura aberta atual (março fecha 10/03)
       await cardInvoices.addCharge(card.id, payUser.id, '2026-03', {
-        amount: 12.34,
+        amountCents: 1234,
         description: 'Juros',
       });
 
@@ -584,36 +613,44 @@ describe('Relatórios (e2e, banco real)', () => {
       const summary = await reports.getMonthlySummary(payUser.id, Plan.BASIC, '2026-03');
 
       expect(summary.totals).toEqual({
-        spent: 192.34,
-        cardInstallments: 170,
-        cardCharges: 12.34,
-        upfront: 10,
+        spentCents: 19234,
+        cardInstallmentsCents: 17000,
+        cardChargesCents: 1234,
+        upfrontCents: 1000,
       });
       // 100 (3ª parcela) + 50 não cobertos (o pago foi para fevereiro); órfã paga (gravado)
-      expect(summary.installments).toEqual({ paid: 20, pending: 150, overdue: 0 });
+      expect(summary.installments).toEqual({
+        paidCents: 2000,
+        pendingCents: 15000,
+        overdueCents: 0,
+      });
       // 60 (paidOn 01/03) + 10 à vista; o legado (paid_on NULL) fica fora
-      expect(summary.paidInMonth).toBe(70);
+      expect(summary.paidInMonthCents).toBe(7000);
       expect(summary.byCard).toEqual([
-        { cardId: card.id, cardName: 'Razão', amount: 162.34 },
-        { cardId: null, cardName: null, amount: 20 },
+        { cardId: card.id, cardName: 'Razão', amountCents: 16234 },
+        { cardId: null, cardName: null, amountCents: 2000 },
       ]);
       expect(summary.byCategory).toEqual([
-        { category: 'Casa', amount: 120 },
-        { category: 'Loja', amount: 50 },
-        { category: 'Mercado', amount: 10 },
+        { category: 'Casa', amountCents: 12000 },
+        { category: 'Loja', amountCents: 5000 },
+        { category: 'Mercado', amountCents: 1000 },
       ]);
     });
 
     it('fevereiro: parcela parcialmente coberta conta por valor (coberto / não coberto vencido)', async () => {
       const summary = await reports.getMonthlySummary(payUser.id, Plan.BASIC, '2026-02');
-      expect(summary.installments).toEqual({ paid: 60, pending: 40, overdue: 40 });
-      expect(summary.paidInMonth).toBe(0);
+      expect(summary.installments).toEqual({
+        paidCents: 6000,
+        pendingCents: 4000,
+        overdueCents: 4000,
+      });
+      expect(summary.paidInMonthCents).toBe(0);
     });
 
     it('janeiro: legado cobre a parcela; não conta em paidInMonth', async () => {
       const summary = await reports.getMonthlySummary(payUser.id, Plan.BASIC, '2026-01');
-      expect(summary.installments).toEqual({ paid: 100, pending: 0, overdue: 0 });
-      expect(summary.paidInMonth).toBe(0);
+      expect(summary.installments).toEqual({ paidCents: 10000, pendingCents: 0, overdueCents: 0 });
+      expect(summary.paidInMonthCents).toBe(0);
     });
   });
 });

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 import { Clock } from '../common/clock';
+import { centsToDecimalNumber } from '../common/money';
 import { ErrorMessages } from '../common/constants/error-messages';
 import { acceptsInvoiceEntries } from './invoice-ledger.calculator';
 import { InvoiceLedgerQuery } from './invoice-ledger.query';
@@ -53,7 +54,8 @@ export class InvoiceEntriesService {
         userId: card.userId,
         cardId: card.id,
         invoiceMonth: month,
-        amount: dto.amount,
+        // C3: centavos da API → decimal exato (a entity tipa a coluna decimal como number)
+        amount: centsToDecimalNumber(dto.amountCents),
         paidOn,
       }),
     );
@@ -89,7 +91,7 @@ export class InvoiceEntriesService {
         userId: card.userId,
         cardId: card.id,
         invoiceMonth: month,
-        amount: dto.amount,
+        amount: centsToDecimalNumber(dto.amountCents),
         description: dto.description ?? null,
       }),
     );

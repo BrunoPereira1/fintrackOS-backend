@@ -6,17 +6,14 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
-import * as admin from 'firebase-admin';
 import { AuthService } from './auth.service';
+import { FirebaseAdminService } from '../firebase/firebase-admin.service';
 import { UsersService } from '../users/users.service';
 import { TokenCacheService } from './token-cache.service';
-import { FirebaseAuthService } from './firebase-auth.service';
 import { DocumentType } from '../users/enums/document-type.enum';
 import { RegisterDto } from './dto/register.dto';
 import { User } from '../users/entities/user.entity';
 import { ErrorMessages } from '../common/constants/error-messages';
-
-jest.mock('firebase-admin', () => ({ auth: jest.fn() }));
 
 const registerDto = (): RegisterDto => ({
   email: 'new@example.com',
@@ -30,7 +27,6 @@ describe('AuthService', () => {
   let service: AuthService;
   let usersService: jest.Mocked<UsersService>;
   let tokenCache: jest.Mocked<TokenCacheService>;
-  let firebaseAuth: jest.Mocked<FirebaseAuthService>;
   let createUser: jest.Mock;
   let deleteUser: jest.Mock;
   let revokeRefreshTokens: jest.Mock;
@@ -39,20 +35,12 @@ describe('AuthService', () => {
     createUser = jest.fn().mockResolvedValue({ uid: 'new-uid', email: 'new@example.com' });
     deleteUser = jest.fn().mockResolvedValue(undefined);
     revokeRefreshTokens = jest.fn().mockResolvedValue(undefined);
-    (admin.auth as unknown as jest.Mock).mockReturnValue({
-      createUser,
-      deleteUser,
-      revokeRefreshTokens,
-    });
 
     tokenCache = {
       getSessionVersion: jest.fn().mockResolvedValue('v1'),
       setByToken: jest.fn().mockResolvedValue(undefined),
       invalidateAllSessions: jest.fn().mockResolvedValue(undefined),
     } as unknown as jest.Mocked<TokenCacheService>;
-    firebaseAuth = {
-      signInWithPassword: jest.fn(),
-    } as unknown as jest.Mocked<FirebaseAuthService>;
 
     usersService = {
       assertDocumentAvailable: jest.fn().mockResolvedValue(undefined),
@@ -64,7 +52,10 @@ describe('AuthService', () => {
         AuthService,
         { provide: UsersService, useValue: usersService },
         { provide: TokenCacheService, useValue: tokenCache },
-        { provide: FirebaseAuthService, useValue: firebaseAuth },
+        {
+          provide: FirebaseAdminService,
+          useValue: { createUser, deleteUser, revokeRefreshTokens },
+        },
       ],
     }).compile();
 
@@ -153,32 +144,6 @@ describe('AuthService', () => {
 
       await expect(service.register(registerDto())).rejects.toBe(err);
       expect(deleteUser).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('login', () => {
-    afterEach(() => jest.useRealTimers());
-
-    it('pré-aquece a sessão com TTL limitado pelo expiresIn e a versão lida antes do perfil', async () => {
-      const now = new Date('2026-01-01T12:00:00Z').getTime();
-      jest.useFakeTimers().setSystemTime(now);
-      const user = { id: 'uuid-1', firebaseUid: 'uid-1' } as User;
-      firebaseAuth.signInWithPassword.mockResolvedValue({
-        idToken: 'id-token',
-        refreshToken: 'refresh',
-        expiresIn: '3600',
-        localId: 'uid-1',
-        email: 'a@b.com',
-      });
-      usersService.findOrCreate.mockResolvedValue(user);
-
-      await service.login({ email: 'a@b.com', password: 'secret123' });
-
-      expect(tokenCache.getSessionVersion).toHaveBeenCalledWith('uid-1');
-      expect(tokenCache.setByToken).toHaveBeenCalledWith('id-token', user, {
-        expiresAt: now + 3600 * 1000,
-        version: 'v1',
-      });
     });
   });
 

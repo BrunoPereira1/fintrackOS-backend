@@ -20,6 +20,7 @@ import { InvoiceLedgerQuery } from '../src/invoices/invoice-ledger.query';
 import { installmentStates } from '../src/invoices/invoice-ledger.calculator';
 import { User } from '../src/users/entities/user.entity';
 import { Plan } from '../src/users/enums/plan.enum';
+import { toCents } from '../src/common/money';
 
 /**
  * `GET /installments` (status derivado no SQL + paginação), `GET /installments/:id` e
@@ -57,7 +58,7 @@ describe('Parcelas: status derivado, listagem e PATCH (e2e, banco real)', () => 
   const buy = (card: CreditCard, totalAmount: number, date: string, installmentsCount?: number) =>
     transactions.create(user.id, Plan.PREMIUM, {
       description: 'Compra e2e',
-      totalAmount,
+      totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
       date,
       type: TransactionType.VARIABLE,
       cardId: card.id,
@@ -109,9 +110,9 @@ describe('Parcelas: status derivado, listagem e PATCH (e2e, banco real)', () => 
     await db.getRepository(CreditCard).delete(cardD.id);
 
     // A: P = 130 → A1 coberta, A2 coberta 30 de 100. C: P = 40 → C1 exatamente coberta.
-    await cardInvoices.addPayment(cardA.id, user.id, '2026-01', { amount: 100 });
-    await cardInvoices.addPayment(cardA.id, user.id, '2026-02', { amount: 30 });
-    await cardInvoices.addPayment(cardC.id, user.id, '2026-04', { amount: 40 });
+    await cardInvoices.addPayment(cardA.id, user.id, '2026-01', { amountCents: 10000 });
+    await cardInvoices.addPayment(cardA.id, user.id, '2026-02', { amountCents: 3000 });
+    await cardInvoices.addPayment(cardC.id, user.id, '2026-04', { amountCents: 4000 });
     // Status gravado de parcela de cartão não vale mais (D18): ruído proposital
     await db.getRepository(Installment).update(ids.A3, { status: InstallmentStatus.PAID });
   });
@@ -242,7 +243,7 @@ describe('Parcelas: status derivado, listagem e PATCH (e2e, banco real)', () => 
     });
 
     it('pagamento novo muda o filtro sem gravar status (cobertura FIFO)', async () => {
-      await cardInvoices.addPayment(cardA.id, user.id, '2026-03', { amount: 70 }); // quita A2
+      await cardInvoices.addPayment(cardA.id, user.id, '2026-03', { amountCents: 7000 }); // quita A2
       const paid = await list({ status: 'paid', cardId: cardA.id });
       expect(paid.data.map((d) => d.id).sort()).toEqual([ids.A1, ids.A2].sort());
       const overdue = await list({ status: 'overdue' });
@@ -273,7 +274,7 @@ describe('Parcelas: status derivado, listagem e PATCH (e2e, banco real)', () => 
       const buyEdge = async (amount: number, date: string) => {
         const tx = await transactions.create(edge.id, Plan.PREMIUM, {
           description: 'Compra e2e',
-          totalAmount: amount,
+          totalAmountCents: toCents(amount),
           date,
           type: TransactionType.VARIABLE,
           cardId: card.id,
@@ -288,8 +289,8 @@ describe('Parcelas: status derivado, listagem e PATCH (e2e, banco real)', () => 
         .getRepository(Installment)
         .update(e.mar2, { dueDate: '2026-03-14' as unknown as Date });
       // encargo de 10 em fevereiro; pagamento de 145 cobre 100 + 40 + 5 do encargo
-      await cardInvoices.addCharge(card.id, edge.id, '2026-02', { amount: 10 });
-      await cardInvoices.addPayment(card.id, edge.id, '2026-02', { amount: 145 });
+      await cardInvoices.addCharge(card.id, edge.id, '2026-02', { amountCents: 1000 });
+      await cardInvoices.addPayment(card.id, edge.id, '2026-02', { amountCents: 14500 });
     });
 
     afterAll(async () => {
@@ -338,7 +339,7 @@ describe('Parcelas: status derivado, listagem e PATCH (e2e, banco real)', () => 
       ]) {
         legacy = await transactions.create(zeroUser.id, Plan.PREMIUM, {
           description: 'Compra e2e',
-          totalAmount: total,
+          totalAmountCents: toCents(total),
           date: '2026-03-12',
           type: TransactionType.VARIABLE,
           cardId: card.id,

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { CardsService } from '../cards/cards.service';
 import { Clock } from '../common/clock';
+import { centsToDecimalNumber } from '../common/money';
 import { hasRequiredPlan } from '../auth/plan-access';
 import { Plan } from '../users/enums/plan.enum';
 import { SplitStatus } from '../splits/entities/cost-split.entity';
@@ -165,7 +166,8 @@ export class ReportsService {
               cardId,
               cardName: null,
               invoiceMonth: month,
-              amount: item.amountCents / 100,
+              // A linha da calculadora é decimal (reais, como as do banco): conversão exata
+              amount: centsToDecimalNumber(item.amountCents),
             });
           }
         }

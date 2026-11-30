@@ -15,7 +15,8 @@ ok()   { echo -e "  ${GREEN}✔${NC}  $1"; }
 warn() { echo -e "  ${YELLOW}⚠${NC}   $1"; }
 fail() { echo -e "  ${RED}✗${NC}  $1"; }
 
-# Carrega o .env se existir (não sobrescreve vars já definidas no ambiente)
+# Carrega o .env do diretório atual, se existir. Atenção: `source` SOBRESCREVE as variáveis já
+# definidas no ambiente com os valores do arquivo (o .env vence o ambiente nesta validação).
 if [ -f .env ]; then
   set -o allexport
   # shellcheck source=/dev/null
@@ -25,9 +26,63 @@ fi
 
 NODE_ENV="${NODE_ENV:-development}"
 
-echo -e "\nValidando variáveis de ambiente (NODE_ENV=${NODE_ENV})...\n"
-
 ERRORS=0
+
+# Remove espaços nas pontas (mesmo critério do `.trim()` em resolveAppEnv/parseCorsOrigins).
+trim() {
+  local v="$1"
+  v="${v#"${v%%[![:space:]]*}"}"
+  v="${v%"${v##*[![:space:]]}"}"
+  printf '%s' "$v"
+}
+
+# APP_ENV: development | staging | homologation | production (padrão development).
+# Implantado = staging | homologation | production. NODE_ENV=production exige APP_ENV e não pode
+# usar APP_ENV=development (o boot só avisa; aqui, antes do deploy, reprova).
+APP_ENV="$(trim "${APP_ENV:-}")"
+APP_ENV_VALID=1
+APP_ENV_DEV_ON_PRODUCTION=0
+if [ -z "$APP_ENV" ]; then
+  if [ "$NODE_ENV" = "production" ]; then
+    APP_ENV_VALID=0
+  fi
+  APP_ENV="development"
+  APP_ENV_MISSING=1
+else
+  APP_ENV_MISSING=0
+  case "$APP_ENV" in
+    development|staging|homologation|production) ;;
+    *) APP_ENV_VALID=0 ;;
+  esac
+  if [ "$APP_ENV" = "development" ] && [ "$NODE_ENV" = "production" ]; then
+    APP_ENV_VALID=0
+    APP_ENV_DEV_ON_PRODUCTION=1
+  fi
+fi
+
+# CORS: fonte escolhida como em parseCorsOrigins — CORS_ORIGINS se não estiver em branco (trim),
+# senão o alias CORS_ORIGIN; "tem itens" = sobra algo além de espaços e vírgulas.
+CORS_SOURCE=""
+CORS_VALUE=""
+if [ -n "$(trim "${CORS_ORIGINS:-}")" ]; then
+  CORS_SOURCE="CORS_ORIGINS"
+  CORS_VALUE="${CORS_ORIGINS}"
+elif [ -n "$(trim "${CORS_ORIGIN:-}")" ]; then
+  CORS_SOURCE="CORS_ORIGIN"
+  CORS_VALUE="${CORS_ORIGIN}"
+fi
+CORS_ITEMS="${CORS_VALUE//[[:space:],]/}"
+CORS_HAS_ITEMS=0
+if [ -n "$CORS_ITEMS" ]; then
+  CORS_HAS_ITEMS=1
+fi
+
+IS_DEPLOYED=0
+case "$APP_ENV" in
+  staging|homologation|production) IS_DEPLOYED=1 ;;
+esac
+
+echo -e "\nValidando variáveis de ambiente (NODE_ENV=${NODE_ENV}, APP_ENV=${APP_ENV})...\n"
 
 check_required() {
   local var="$1"
@@ -53,6 +108,18 @@ check_optional() {
 # ── Aplicação ─────────────────────────────────────────────────────────────────
 echo "  [Aplicação]"
 check_required "NODE_ENV"
+if [ "$APP_ENV_VALID" -eq 1 ]; then
+  ok "APP_ENV (${APP_ENV})"
+elif [ "$APP_ENV_MISSING" -eq 1 ]; then
+  fail "APP_ENV é obrigatória quando NODE_ENV=production (development | staging | homologation | production)"
+  ERRORS=$((ERRORS + 1))
+elif [ "$APP_ENV_DEV_ON_PRODUCTION" -eq 1 ]; then
+  fail "APP_ENV=development com NODE_ENV=production: a instância subiria sem o endurecimento de ambiente implantado (use staging | homologation | production)"
+  ERRORS=$((ERRORS + 1))
+else
+  fail "APP_ENV=\"${APP_ENV}\" inválida (use development | staging | homologation | production)"
+  ERRORS=$((ERRORS + 1))
+fi
 check_required "PORT"
 if [ -z "${APP_TIMEZONE:-}" ]; then
   warn "APP_TIMEZONE não definida (opcional) — usará o padrão America/Sao_Paulo"
@@ -71,7 +138,11 @@ echo "  [Banco de dados]"
 check_required "DB_HOST"
 check_required "DB_PORT"
 check_required "DB_USERNAME"
-check_required "DB_PASSWORD"
+if [ "$IS_DEPLOYED" -eq 1 ] && [ -n "${DATABASE_URL:-}" ] && [ -z "${DB_PASSWORD:-}" ]; then
+  ok "DATABASE_URL (credenciais na URL)"
+else
+  check_required "DB_PASSWORD"
+fi
 check_required "DB_NAME"
 
 # ── Redis ─────────────────────────────────────────────────────────────────────
@@ -79,17 +150,28 @@ echo ""
 echo "  [Redis]"
 check_required "REDIS_HOST"
 check_required "REDIS_PORT"
-if [ "$NODE_ENV" = "production" ]; then
+if [ "$IS_DEPLOYED" -eq 1 ]; then
   check_required "REDIS_PASSWORD"
 else
   check_optional "REDIS_PASSWORD"
 fi
 check_optional "REDIS_TLS"
 
-# ── Endurecimento de produção ─────────────────────────────────────────────────
-if [ "$NODE_ENV" = "production" ]; then
+# ── Endurecimento de ambiente implantado ──────────────────────────────────────
+if [ "$IS_DEPLOYED" -eq 1 ]; then
   echo ""
-  echo "  [Produção]"
+  echo "  [Ambiente implantado: ${APP_ENV}]"
+  # Mesma regra de parseCorsOrigins (src/config/cors.config.ts): CORS_ORIGINS, ou o alias legado
+  # CORS_ORIGIN quando CORS_ORIGINS está vazia (com trim); a lista escolhida precisa ter ao menos
+  # um item não vazio. Formato (https://, sem "*") é validado no boot.
+  if [ "$CORS_SOURCE" = "CORS_ORIGINS" ] && [ "$CORS_HAS_ITEMS" -eq 1 ]; then
+    ok "CORS_ORIGINS"
+  elif [ "$CORS_SOURCE" = "CORS_ORIGIN" ] && [ "$CORS_HAS_ITEMS" -eq 1 ]; then
+    warn "CORS_ORIGIN (alias legado) em uso — renomeie para CORS_ORIGINS"
+  else
+    fail "CORS_ORIGINS não está definida ou está vazia (obrigatória em ambiente implantado)"
+    ERRORS=$((ERRORS + 1))
+  fi
   if [ "${DB_SSL:-true}" = "false" ]; then
     warn "DB_SSL=false — conexão com o Postgres sem TLS"
   fi
@@ -98,7 +180,7 @@ if [ "$NODE_ENV" = "production" ]; then
   fi
   check_optional "DB_SSL_CA"
   check_optional "TRUST_PROXY"
-  if [ "${SWAGGER_ENABLED:-false}" = "true" ]; then
+  if [ "$APP_ENV" = "production" ] && [ "${SWAGGER_ENABLED:-false}" = "true" ]; then
     warn "SWAGGER_ENABLED=true — documentação da API exposta em produção"
   fi
 fi
@@ -117,9 +199,18 @@ check_optional "WHATSAPP_API_TOKEN"
 check_optional "WHATSAPP_PHONE_NUMBER_ID"
 
 # ── CORS (opcional) ───────────────────────────────────────────────────────────
-echo ""
-echo "  [CORS — opcional]"
-check_optional "CORS_ORIGIN"
+# (Em ambiente implantado a checagem obrigatória já foi feita acima.)
+if [ "$IS_DEPLOYED" -eq 0 ]; then
+  echo ""
+  echo "  [CORS — opcional em development]"
+  if [ "$CORS_SOURCE" = "CORS_ORIGIN" ]; then
+    warn "CORS_ORIGIN (alias legado) em uso — renomeie para CORS_ORIGINS"
+  elif [ "$CORS_SOURCE" = "CORS_ORIGINS" ]; then
+    ok "CORS_ORIGINS"
+  else
+    warn "CORS_ORIGINS não definida (opcional) — usará http://localhost:5173 e :3000"
+  fi
+fi
 
 # ── Resultado ─────────────────────────────────────────────────────────────────
 echo ""

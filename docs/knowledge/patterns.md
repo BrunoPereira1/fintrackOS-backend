@@ -13,11 +13,13 @@ src/<dominio>/
   <dominio>.module.ts
 ```
 Para criar um módulo novo, use a skill `/new-module`.
+- Filtros globais em `src/common/filters/` (ou `src/common/errors/`), registrados **só** em `configureApp` (`src/app.setup.ts`, `app.useGlobalFilters(...)`) — nunca como `APP_FILTER`: `main.ts`, e2e e o export do OpenAPI montam a app por ela (ex.: `DeletedUserFilter`).
+- Operação assíncrona garantida do domínio em `src/<dominio>/<nome>/` com `<nome>.constants.ts` (fila, payload, `jobId`), `<nome>.queue.ts` (producer) e `<nome>.processor.ts` (worker) — ex.: `src/users/account-purge/`.
 
 ## Entities
 
 - Tabela no plural, em snake_case; propriedades em camelCase com `name: 'snake_case'`; todas com `!`.
-- Índices e FKs **com nome explícito**: `@Index('IDX_<tabela>_<coluna>')`, `@Index('UQ_<tabela>_<coluna>', { unique: true })`, `foreignKeyConstraintName: 'FK_<tabela>_<ref>'`.
+- Índices e FKs **com nome explícito**: `@Index('IDX_<tabela>_<coluna>')`, `@Index('UQ_<tabela>_<coluna>', { unique: true })`, `foreignKeyConstraintName: 'FK_<tabela>_<ref>'`. **Toda FK para `users` se chama `FK_<tabela>_user`**: o `DeletedUserFilter` (D39) converte 23503 em 401 casando `/^FK_[a-z_]+_user$/` — outro nome faria a escrita de uma sessão residual virar 500. Teste `test/account-deletion.e2e-spec.ts` cobre.
 - `createdAt`/`updatedAt` como `timestamptz`; datas de calendário como `type: 'date'`.
 - Dinheiro: `decimal(12,2)` (`precision: 12, scale: 2`). Quantidade de ativo: `decimal(14,6)`.
 - Enums exportados no arquivo da entity, com valores em snake_case minúsculo. Enum usado por regra pura (calculadora, `*-state.ts`) fica num **arquivo folha** `<nome>.enum.ts`, reexportado pela entity (ex.: `src/installments/installment-status.enum.ts`): regra pura não importa entity.
@@ -31,9 +33,11 @@ Para criar um módulo novo, use a skill `/new-module`.
 ## DTOs
 
 - `class-validator` em **todo** campo, mais `@ApiProperty`/`@ApiPropertyOptional` com `example`.
-- Limites obrigatórios: `@MaxLength(255)` em textos livres, `@MaxLength(254)` em e-mail, `@ArrayMaxSize` em arrays, `@Min`/`@Max` em números, `@IsNumber({ maxDecimalPlaces: 2 })` em dinheiro.
-- Datas de entrada: `@IsDateString()`, como string `YYYY-MM-DD`; **não** converta com `new Date(str)` (veja Datas).
-- Update: `PartialType(OmitType(Create, [campos imutáveis]))`.
+- Limites obrigatórios: `@MaxLength(255)` em textos livres, `@MaxLength(254)` em e-mail, `@ArrayMaxSize` em arrays, `@Min`/`@Max` em números.
+- **Dinheiro de entrada**: campo `xxxCents` com `@IsMoneyCents()` (`src/common/validators/is-money-cents.decorator.ts`: `@IsInt` + `@Min(1)` + `@Max(MAX_MONEY_CENTS)`; `{ min: 0 }` onde zero é legítimo). Coloque o seu `@ApiProperty`/`@ApiPropertyOptional` **acima** dele (o decorator define description/example padrão). Única exceção: preço médio/quantidade de ativo (`@IsNumber({ maxDecimalPlaces: 6 })` + `@Max(MAX_ASSET_DECIMAL)`, em reais — C15). Veja "Dinheiro na fronteira HTTP".
+- Datas de entrada: `@IsIsoDate()` (`src/common/validators/is-iso-date.decorator.ts`: `YYYY-MM-DD` estrito, mensagem `'$property must be in YYYY-MM-DD format'`, `format: date` no Swagger; `@ApiProperty` acima dele); **não** converta com `new Date(str)` (veja Datas). Mês: `@Matches(/^\d{4}-(0[1-9]|1[0-2])$/)`.
+- Enum: `@ApiProperty({ enum: X, enumName: 'X' })` + `@IsEnum(X)`. `enumName` vira `$ref` e o Swagger **descarta a `description`** da propriedade: regra sobre valores do enum (status derivado, `null` = legado) vai numa constante exportada do DTO e entra na `description` do `@ApiOperation` das rotas que devolvem o campo (ex.: `LEDGER_INSTALLMENT_STATUS_RULE`, `INVOICE_STATUS_RULE`), com teste no spec do controller.
+- Update: `PartialType(OmitType(Create, [campos imutáveis]), { skipNullProperties: false })`. Com `skipNullProperties: false`, só `undefined` é "não enviado": `null` explícito passa pela validação e vira **400** (sem isso, `null` pula os validadores e estoura como 500 no NOT NULL do banco ou na conversão de centavos). Exceções registradas (coluna anulável em que `null` **limpa** o campo, com teste): `email`/`phone` de `UpdateContactDto` (usa `PartialType` padrão e redeclara o `name`, NOT NULL, com `@ValidateIf` para `null` → 400; `email`/`phone` são redeclarados com os mesmos validadores e `@ApiPropertyOptional({ type: String, nullable: true })` para o Swagger dizer que `null` é aceito) e `category` de `UpdateTransactionDto` (omitida do `PartialType` e redeclarada com `@IsOptional`, `nullable: true`). Campo que precisa rejeitar `null` mesmo herdando `@IsOptional` (ex.: `paymentMethod`) é redeclarado com `@ValidateIf((_, v) => v !== undefined)`.
 - **Nunca** aceite `userId`, `plan`, `role`, `firebaseUid` em DTO de entrada.
 - Query DTO de listagem estende `PaginationDto` (`page`, `limit` ≤ 100).
 
@@ -58,7 +62,7 @@ Para criar um módulo novo, use a skill `/new-module`.
   - `Conflict` (409): estado impede a operação, por exemplo remover algo referenciado;
   - `UnprocessableEntity` (422): regra de negócio violada (somas que não batem, parcela coberta em fatura fechada);
   - `ServiceUnavailable` (503): dependência fora.
-- Nada de string solta em mensagem de erro: adicione em `src/common/constants/error-messages.ts`.
+- Nada de string solta em mensagem de erro: adicione em `src/common/constants/error-messages.ts` com texto **único** (`error-codes.spec.ts` trava). O `code` do corpo é **derivado da chave** pelo `ApiErrorFilter` (`errorCodeForMessage`): chave simples → ela mesma (`CONCURRENT_UPDATE`); aninhada `NOT_FOUND.CARD` → `CARD_NOT_FOUND`. Então: nome da chave = `code` público (renomear a chave ou mudar o texto quebra o contrato — `api-contract.md` §4/§10); nunca monte o corpo de erro à mão nem lance `HttpException` com texto fora de `ErrorMessages` (cairia no code genérico do status). Plano insuficiente: `throw planRequiredException(plan)` (`src/common/errors/error-codes.ts`), que leva `code: 'PLAN_REQUIRED'` e `details: { requiredPlan }` — **nunca** `new ForbiddenException(ErrorMessages.PLAN_REQUIRED(...))`. Dado extra para o cliente vai em `details` (objeto; chave nova é aditiva).
 
 ### Violações do banco, IDs do body e concorrência
 - Erro do Postgres → exceção HTTP com `isUniqueViolation(err, 'UQ_...')` / `isForeignKeyViolation(err, 'FK_...')` (`src/common/db-errors.ts`), **sempre com o nome da constraint**. Faça a checagem prévia (resposta amigável) **e** capture a violação no `save` (corrida).
@@ -77,13 +81,19 @@ Para criar um módulo novo, use a skill `/new-module`.
 - **Status derivado filtrado no SQL**: quando a listagem filtra/pagina por um status que só o razão conhece (`GET /installments?status=`), não materialize a lista no service. Reduza o razão a parâmetros (por cartão, o **limiar FIFO** da última parcela totalmente coberta — as cobertas de valor > 0 são prefixo da ordem; parcela de valor zero é `paid` em qualquer posição e é tratada à parte no `CASE` (`WHEN i.amount = 0`) — e os meses de fatura vencidos; `listingCoverage`), derive o status num `CASE` no SQL comparando tuplas com tipos nativos (`date`, `timestamptz`, `uuid`, `int`) e faça `count`/`LIMIT`/`OFFSET` no banco. O e2e compara o status do SQL com o da calculadora.
 - e2e obrigatório contra o banco real (somas, limites de mês, isolamento).
 
-### Projeções
+### Projeções e mappers
+- **Mapper obrigatório**: toda resposta é montada por `src/<dominio>/<singular>.mapper.ts` (`XMapper.toDto`, estático e puro — padrão `user.mapper.ts`/`card.mapper.ts`), chamado pelo controller ou pelo service; nunca devolva entity. O mapper escolhe campo a campo (sem spread da entity), converte dinheiro com `toCents` (`toApiCents` se o valor for anulável), preenche opcional com `null` (nunca `undefined`) e não expõe `userId`. Spec do mapper (`*.mapper.spec.ts`): centavos exatos, nulos presentes, chaves = chaves do DTO, sem `userId`.
 - Contato embutido em outro recurso: `ContactMapper.toSummary` (id, nome, e-mail — sem telefone nem `userId`).
 
 ## Dinheiro e datas
 
 - Some e compare **em centavos**: `toCents`/`sumCents` (`src/common/money.ts`). Nunca `a + b === c` com floats nem `Number(decimal)` sem arredondar.
 - Divisão de valores: em centavos inteiros, com o resto na última parte — use `splitCents(totalCents, partes)` (`src/common/money.ts`), a mesma função da calculadora de parcelas e da edição só de valor (D26).
+- **Dinheiro na fronteira HTTP (C3)**: a API fala **centavos inteiros** com sufixo `Cents`; banco (`decimal(12,2)`) e cálculo não mudam.
+  - Entrada: DTO com `@IsMoneyCents()`; o service converte para a coluna (a entity tipa `decimal` como `number`) com **`centsToDecimalNumber(cents)`** (`1250` → `12.5`; é `Number(fromApiCents(cents))`, exato, e lança `RangeError` se não for inteiro seguro) — helper único: nunca `cents / 100` nem wrapper local por módulo. O mesmo helper serve para montar linha decimal de calculadora a partir de centavos (ex.: encargo do razão no resumo mensal).
+  - Saída: mapper com `toCents(decimal)` (`'0.29'` → 29) — ou `toApiCents(decimal)` quando o valor pode ser `null` (`null` → `null`) — e o DTO com `@ApiCentsProperty(example, description?)` (`type: integer` no OpenAPI). Contadores (nº de parcelas, dias, `quantity`, paginação) também `type: 'integer'`.
+  - Exceção única: ativo (C15) — `averagePrice` em reais e `currentQuantity`, ambos `number` até 6 casas via `toApiDecimal(value, 6)`; nunca string.
+  - Nunca há campo de dinheiro em reais fora dessa exceção (os specs de controller conferem no OpenAPI).
 - Data de calendário entra como string `YYYY-MM-DD` e é tratada como `{ year, month, day }`. Para persistir em coluna `date`, use `new Date(y, m, d)` (meia-noite local, critério do TypeORM). Coluna `date` lida do banco chega como string.
 - "Hoje" é recebido por parâmetro em lógica pura e, nos services, vem do `Clock` (`ClockModule` global), que calcula a data de calendário no fuso `APP_TIMEZONE` (padrão `America/Sao_Paulo`), independente do `TZ` do processo. **Nunca** obtenha a data de calendário com `new Date().getDate()`/`toISOString()`; não chame `new Date()` escondido dentro de regras.
 - Testes: unitários usam `{ provide: Clock, useValue: { today: () => 'YYYY-MM-DD' } }`; e2e que montam módulos com `Clock` importam `ClockModule` e usam `overrideProvider(Clock)`; para testar o próprio fuso, `new Clock('Asia/Tokyo')` + fake timers.
@@ -92,12 +102,18 @@ Para criar um módulo novo, use a skill `/new-module`.
 
 ```ts
 @ApiTags('x') @ApiBearerAuth('firebase-jwt')
+@ApiUnauthorizedResponse({ type: ERR, description: 'MISSING_TOKEN / INVALID_TOKEN' })
+@ApiServiceUnavailableResponse({ type: ERR, description: AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION })
 @UseGuards(AuthGuard, TierGuard) @RequiresTier(Plan.X)
 @Controller('x')
 ```
 - `@CurrentUser() user: User`, passando `user.id` (e `user.plan` quando necessário); `@Param('id', ParseUUIDPipe)`.
-- Resposta tipada (`*ResponseDto`, com mapper quando a entity tem campos internos) e decorators `@ApiOkResponse`/`@ApiCreatedResponse`/`@ApiNoContentResponse`.
+- Resposta tipada (`*ResponseDto`, **sempre** via mapper) e decorators `@ApiOperation({ summary })` + `@ApiOkResponse`/`@ApiCreatedResponse`/`@ApiNoContentResponse({ description })`/`@ApiPaginatedResponse(XResponseDto)` (listas paginadas). Cada status de erro possível com `@Api*Response({ type: ApiErrorResponseDto, description: '<CODE>: quando' })`; 401 e 503 `AUTH_PROVIDER_UNAVAILABLE` na classe (`@ApiUnauthorizedResponse` + `@ApiServiceUnavailableResponse({ type: ApiErrorResponseDto, description: AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION })`). Detalhes em `api-contract.md` §8.
+- Rotas sobem em `/v1` automaticamente (`configureApp`); não escreva `v1` no `@Controller`. Só `health` declara `version: VERSION_NEUTRAL`.
+- Mudou rota/DTO/decorator → `npm run openapi:export` e inclua o `openapi.json` no diff (o CI falha se divergir).
 - `DELETE` → `@HttpCode(HttpStatus.NO_CONTENT)`.
+- Rota cujo status depende do resultado (ex.: `DELETE /users/me` → 204 concluída / 202 em andamento): `@Res({ passthrough: true }) res` + `res.status(...)`, e **cada** status declarado com seu `@Api*Response`.
+- Rota que não pode rodar sem rate limit (ação destrutiva/sensível fora de `/auth`): `@FailClosedThrottle()` (Redis fora → 503).
 - Rotas com vários parâmetros de caminho (ex.: `/cards/:cardId/invoices/:month/payments/:id`): `@Param() params: XParamsDto` com `@IsUUID`/`@Matches` em cada campo. Remoção de sub-recurso filtra por todos os segmentos (`id`, dono, pai, mês) e responde 404 se `affected = 0`.
 - Exceção registrada: `GET /cards` (`QueryCardsDto`, só `includeArchived`) não estende `PaginationDto` — nunca foi paginado e paginar mudaria o contrato.
 
@@ -105,6 +121,9 @@ Para criar um módulo novo, use a skill `/new-module`.
 
 - Chaves de cache via `CacheKeys`, TTL via `CacheTTL`; invalidar após escrita.
 - `private readonly logger = new Logger(Classe.name)`; logue **IDs**, nunca nome, e-mail, telefone, documento, descrição de compra ou token.
+- Erro de SDK (Firebase, BullMQ/ioredis, Postgres) **nunca** é logado nem relançado com `err.message` (pode ecoar e-mail, documento, host/porta): use `errorTag(err)` (`src/common/error-tag.ts` — `code` ou `name`). Job BullMQ cuja falha fica retida no Redis relança erro sanitizado (`new Error(errorTag(err))`).
+  - O `ApiErrorFilter` (500 não-HTTP) loga `errorTag(exception)` + só os frames `at ...` da stack (sem a 1ª linha `Name: message`) — nunca a mensagem; teste em `api-error.filter.spec.ts` (e-mail na mensagem não aparece no log). Mesmo critério no `/health` (`redis.health.ts`).
+- **Shutdown**: todo cliente de conexão criado à mão numa factory (Redis do cache, ioredis do throttler, clientes novos) é fechado num `OnApplicationShutdown` do provider que o criou, que **nunca lança nem trava**: cliente pronto → `quit()` **com teto de tempo** (ex.: `CACHE_QUIT_TIMEOUT_MS`) e `disconnect()` se falhar/estourar; cliente aberto mas não pronto (Redis fora, reconectando) → `disconnect()` direto (o `quit()` do node-redis 4.7 nunca termina nesse estado); log só com `errorTag`. Teste com cliente aberto-e-não-pronto (real numa porta fechada ou fake cujo `quit()` nunca termina). `configureApp(app, { server: true })` liga `enableShutdownHooks()` (SIGTERM → `app.close()`); e2e/export usam só `app.close()` e não mexem nos clientes internos (`test/app-shutdown.e2e-spec.ts` prova que fecham).
 - Env só via `ConfigService` ou `src/config/*`.
 
 ## Testes
@@ -114,6 +133,7 @@ Para criar um módulo novo, use a skill `/new-module`.
 - Valores decimais nos mocks como **string** (`'200.00'`), como o Postgres devolve.
 - Datas: strings `YYYY-MM-DD`; para "hoje", use `jest.useFakeTimers().setSystemTime(...)`.
 - Escrita multi-tabela ou query complexa (agregações, joins): **e2e contra o Postgres real** em `test/*.e2e-spec.ts`, criando o próprio usuário e limpando no final (padrão em `test/transactions-installments.e2e-spec.ts`).
+- Rota nova ou resposta alterada: acrescente chamadas (sucesso + erro) em `test/contract.e2e-spec.ts`, validadas com `expectResponseToMatchSpec` contra o `openapi.json` (api-contract.md §8).
 - TDD: escreva o teste que falha antes da implementação.
 
 ## Antes de concluir

@@ -1,13 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { MAX_MONEY } from '../../common/money-limits';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsMoneyCents } from '../../common/validators/is-money-cents.decorator';
 
 export class CreateInvoiceChargeDto {
-  @ApiProperty({ example: 37.12, minimum: 0.01, maximum: MAX_MONEY })
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
-  @Max(MAX_MONEY)
-  amount!: number;
+  @ApiProperty({ example: 3712, description: 'Valor do encargo em centavos (inteiro)' })
+  @IsMoneyCents()
+  amountCents!: number;
 
   /** Texto livre do usuário (juros, IOF, multa...). Nunca vai para log. */
   @ApiPropertyOptional({ example: 'Juros do rotativo', maxLength: 255 })

@@ -16,7 +16,9 @@ import { Transaction } from '../transactions/entities/transaction.entity';
 import { ContactsService } from '../contacts/contacts.service';
 import { Contact } from '../contacts/entities/contact.entity';
 import { ErrorMessages } from '../common/constants/error-messages';
-import { sumCents, toCents } from '../common/money';
+import { centsToDecimalNumber, sumCents, toCents } from '../common/money';
+import { Paginated } from '../common/dto/paginated-response.dto';
+import { PaginationDto } from '../common/dto/pagination.dto';
 import { isForeignKeyViolation } from '../common/db-errors';
 
 @Injectable()
@@ -70,7 +72,8 @@ export class SplitsService {
 
     // O que foi atribuído a outras pessoas não pode passar do valor da compra (nem do item)
     const existing = await repo.find({ where: { transactionId: tx.id } });
-    const newCents = toCents(dto.assignedAmount);
+    // Fronteira C3: a API já traz centavos inteiros; a regra de soma segue em centavos
+    const newCents = dto.assignedAmountCents;
     const assignedCents = sumCents(existing, (s) => toCents(s.assignedAmount));
     if (assignedCents + newCents > toCents(tx.totalAmount)) {
       throw new UnprocessableEntityException(ErrorMessages.SPLITS_EXCEED_TOTAL);
@@ -88,7 +91,8 @@ export class SplitsService {
 
     const split = repo.create({
       contactId: contact.id,
-      assignedAmount: dto.assignedAmount,
+      // decimal exato da entity (1234 → 12.34); volta exato ao Postgres
+      assignedAmount: centsToDecimalNumber(newCents),
       transactionId: tx.id,
       itemId: dto.itemId ?? null,
     });
@@ -114,8 +118,12 @@ export class SplitsService {
     }
   }
 
-  findAllByTransaction(transactionId: string, userId: string): Promise<CostSplit[]> {
-    return this.splitsRepo
+  async findAllByTransaction(
+    transactionId: string,
+    userId: string,
+    { page, limit }: Pick<PaginationDto, 'page' | 'limit'>,
+  ): Promise<Paginated<CostSplit>> {
+    const [data, total] = await this.splitsRepo
       .createQueryBuilder('s')
       .innerJoin('s.transaction', 't')
       .innerJoinAndSelect('s.contact', 'c', 'c.user_id = :userId', { userId })
@@ -123,7 +131,10 @@ export class SplitsService {
       .andWhere('t.user_id = :userId', { userId })
       .orderBy('c.name', 'ASC')
       .addOrderBy('s.id', 'ASC')
-      .getMany();
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { data, total, page, limit };
   }
 
   async findOne(id: string, userId: string): Promise<CostSplit> {

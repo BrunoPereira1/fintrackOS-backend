@@ -21,6 +21,8 @@ import { Plan } from '../src/users/enums/plan.enum';
  * FK diferida (NO ACTION, checada no COMMIT) de cost_splits → contacts convertida em 409.
  * Requer PostgreSQL com as migrations aplicadas (local: `make up && make migration-run`).
  */
+const PAGE = { page: 1, limit: 20 };
+
 describe('Contatos e splits (e2e, banco real)', () => {
   let moduleRef: TestingModule;
   let contacts: ContactsService;
@@ -40,7 +42,7 @@ describe('Contatos e splits (e2e, banco real)', () => {
   const newTx = (userId: string) =>
     transactions.create(userId, Plan.PREMIUM, {
       description: 'Jantar e2e',
-      totalAmount: 300,
+      totalAmountCents: 30000,
       date: '2026-03-10',
       type: TransactionType.VARIABLE,
     });
@@ -77,9 +79,10 @@ describe('Contatos e splits (e2e, banco real)', () => {
 
     const split = await splits.create(user.id, {
       contactId: contact.id,
-      assignedAmount: 100,
+      assignedAmountCents: 10000,
       transactionId: tx.id,
     });
+    expect(SplitMapper.toDto(split).assignedAmountCents).toBe(10000);
     expect(SplitMapper.toDto(split).contact).toEqual({
       id: contact.id,
       name: 'Carlos',
@@ -130,9 +133,16 @@ describe('Contatos e splits (e2e, banco real)', () => {
     const tx = await newTx(user.id);
 
     await expect(
-      splits.create(user.id, { contactId: foreign.id, assignedAmount: 10, transactionId: tx.id }),
+      splits.create(user.id, {
+        contactId: foreign.id,
+        assignedAmountCents: 1000,
+        transactionId: tx.id,
+      }),
     ).rejects.toThrow(BadRequestException);
-    expect(await splits.findAllByTransaction(tx.id, user.id)).toEqual([]);
+    expect(await splits.findAllByTransaction(tx.id, user.id, PAGE)).toMatchObject({
+      data: [],
+      total: 0,
+    });
   });
 
   it('D30: split em transação de outro usuário ou inexistente → 400 genérico, nada gravado', async () => {
@@ -143,18 +153,18 @@ describe('Contatos e splits (e2e, banco real)', () => {
     await expect(
       splits.create(user.id, {
         contactId: contact.id,
-        assignedAmount: 10,
+        assignedAmountCents: 1000,
         transactionId: foreignTx.id,
       }),
     ).rejects.toThrow(invalidTx);
     await expect(
       splits.create(user.id, {
         contactId: contact.id,
-        assignedAmount: 10,
+        assignedAmountCents: 1000,
         transactionId: randomUUID(),
       }),
     ).rejects.toThrow(invalidTx);
-    expect(await splits.findAllByTransaction(foreignTx.id, otherUser.id)).toEqual([]);
+    expect((await splits.findAllByTransaction(foreignTx.id, otherUser.id, PAGE)).data).toEqual([]);
   });
 
   it('?transactionId= alheio ou inexistente → lista vazia (filtro não revela existência)', async () => {
@@ -162,19 +172,28 @@ describe('Contatos e splits (e2e, banco real)', () => {
     const foreignTx = await newTx(otherUser.id);
     await splits.create(otherUser.id, {
       contactId: contact.id,
-      assignedAmount: 10,
+      assignedAmountCents: 1000,
       transactionId: foreignTx.id,
     });
 
-    expect(await splits.findAllByTransaction(foreignTx.id, user.id)).toEqual([]);
-    expect(await splits.findAllByTransaction(randomUUID(), user.id)).toEqual([]);
+    const empty = { data: [], total: 0, page: 1, limit: 20 };
+    expect(await splits.findAllByTransaction(foreignTx.id, user.id, PAGE)).toEqual(empty);
+    expect(await splits.findAllByTransaction(randomUUID(), user.id, PAGE)).toEqual(empty);
+    // O dono enxerga o split (total/paginação reais, contato carregado)
+    const own = await splits.findAllByTransaction(foreignTx.id, otherUser.id, PAGE);
+    expect(own.total).toBe(1);
+    expect(own.data[0].contact.name).toBe('Dono');
   });
 
   it('excluir o usuário apaga contatos e splits em cascata (LGPD), mesmo com FK diferida', async () => {
     const u = await newUser();
     const contact = await contacts.create(u.id, { name: 'Cascata' });
     const tx = await newTx(u.id);
-    await splits.create(u.id, { contactId: contact.id, assignedAmount: 10, transactionId: tx.id });
+    await splits.create(u.id, {
+      contactId: contact.id,
+      assignedAmountCents: 1000,
+      transactionId: tx.id,
+    });
 
     await db.getRepository(User).delete(u.id);
 

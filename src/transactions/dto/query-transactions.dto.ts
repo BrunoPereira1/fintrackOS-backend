@@ -1,10 +1,11 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { TransactionType } from '../entities/transaction.entity';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+import { IsIsoDate } from '../../common/validators/is-iso-date.decorator';
 
 export class QueryTransactionsDto extends PaginationDto {
-  @ApiPropertyOptional({ enum: TransactionType })
+  @ApiPropertyOptional({ enum: TransactionType, enumName: 'TransactionType' })
   @IsOptional()
   @IsEnum(TransactionType)
   type?: TransactionType;
@@ -15,18 +16,18 @@ export class QueryTransactionsDto extends PaginationDto {
   @MaxLength(255)
   category?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
   cardId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Data inicial inclusiva (YYYY-MM-DD)' })
   @IsOptional()
-  @IsDateString()
+  @IsIsoDate()
   dateFrom?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Data final inclusiva (YYYY-MM-DD)' })
   @IsOptional()
-  @IsDateString()
+  @IsIsoDate()
   dateTo?: string;
 }

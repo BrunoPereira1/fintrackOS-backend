@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CacheOptionsFactory, CacheOptions } from '@nestjs/cache-manager';
 // `redis` (node-redis v4) é a dependência do próprio cache-manager-redis-yet; o cliente é criado
@@ -8,7 +8,11 @@ import { redisInsStore } from 'cache-manager-redis-yet';
 import { KeyvAdapter } from 'cache-manager';
 import Keyv from 'keyv';
 import { CacheTTL } from '../common/cache-keys';
+import { errorTag } from '../common/error-tag';
 import { envReaderFrom, readRedisConnection, toNodeRedisOptions } from './redis-connection';
+
+/** Teto do `quit()` no shutdown; depois disso, `disconnect()` (não segura o SIGTERM). */
+export const CACHE_QUIT_TIMEOUT_MS = 2000;
 
 /**
  * Cache (sessão/perfil) é **fail-open, inclusive no boot**: a API sobe sem Redis e o cache
@@ -20,10 +24,44 @@ import { envReaderFrom, readRedisConnection, toNodeRedisOptions } from './redis-
  *  - `disableOfflineQueue` faz os comandos falharem na hora enquanto não há conexão.
  */
 @Injectable()
-export class CacheConfig implements CacheOptionsFactory {
+export class CacheConfig implements CacheOptionsFactory, OnApplicationShutdown {
   private readonly logger = new Logger(CacheConfig.name);
+  private client?: RedisClientType;
 
   constructor(private readonly config: ConfigService) {}
+
+  /**
+   * Fecha o cliente no `app.close()`/SIGTERM (o `CacheModule` não fecha um cliente criado aqui).
+   * Nunca lança nem trava — o shutdown segue para as outras conexões:
+   *  - fechado (`!isOpen`) → nada (disconnect lançaria `ClientClosedError`);
+   *  - aberto mas não pronto (Redis fora, reconectando) → `disconnect()` direto: nesse estado o
+   *    `quit()` do node-redis 4.7 nunca resolve nem rejeita;
+   *  - pronto → `quit()` (espera os comandos em voo) com teto de `CACHE_QUIT_TIMEOUT_MS`; falha
+   *    ou estouro → log só com `errorTag` + `disconnect()`.
+   */
+  async onApplicationShutdown(): Promise<void> {
+    const client = this.client;
+    if (!client?.isOpen) return;
+    if (!client.isReady) {
+      await client.disconnect().catch(() => undefined);
+      return;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(Object.assign(new Error('quit timeout'), { code: 'QUIT_TIMEOUT' })),
+        CACHE_QUIT_TIMEOUT_MS,
+      );
+    });
+    try {
+      await Promise.race([client.quit(), timeout]);
+    } catch (err) {
+      this.logger.warn(`Cache Redis quit failed on shutdown (timeout/erro): ${errorTag(err)}`);
+      await client.disconnect().catch(() => undefined);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async createCacheOptions(): Promise<CacheOptions> {
     const client = createClient({
@@ -33,13 +71,15 @@ export class CacheConfig implements CacheOptionsFactory {
       // ficarem presos na fila offline até a reconexão.
       disableOfflineQueue: true,
     }) as RedisClientType;
+    this.client = client;
 
     // Loga só a primeira falha de cada queda (o client tenta reconectar várias vezes por segundo).
     let down = false;
-    client.on('error', (err: Error & { code?: string }) => {
+    // Só o errorTag (code/name): a mensagem do node-redis traz host/porta.
+    client.on('error', (err: Error) => {
       if (down) return;
       down = true;
-      this.logger.warn(`Cache Redis client error: ${err.message || err.code || err.name}`);
+      this.logger.warn(`Cache Redis client error: ${errorTag(err)}`);
     });
     client.on('ready', () => {
       if (down) this.logger.log('Cache Redis client reconnected');
@@ -47,8 +87,8 @@ export class CacheConfig implements CacheOptionsFactory {
     });
 
     // Sem await: o boot não espera o Redis. Uma rejeição (ex.: configuração inválida) só é logada.
-    client.connect().catch((err: Error) => {
-      this.logger.warn(`Cache Redis connect failed, running without cache: ${err.message}`);
+    client.connect().catch((err: unknown) => {
+      this.logger.warn(`Cache Redis connect failed, running without cache: ${errorTag(err)}`);
     });
 
     const store = redisInsStore(client);

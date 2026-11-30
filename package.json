@@ -26,6 +26,7 @@
     "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts",
     "migration:show": "typeorm-ts-node-commonjs migration:show -d src/database/data-source.ts",
     "typecheck": "tsc --noEmit",
+    "openapi:export": "ts-node scripts/export-openapi.ts",
     "lint:check": "eslint \"{src,test}/**/*.ts\"",
     "migration:check": "typeorm-ts-node-commonjs migration:generate src/database/migrations/_drift_check --check -d src/database/data-source.ts"
   },
@@ -70,6 +71,8 @@
     "@types/supertest": "^6.0.3",
     "@typescript-eslint/eslint-plugin": "^8.3.0",
     "@typescript-eslint/parser": "^8.3.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^9.9.1",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-prettier": "^5.2.1",

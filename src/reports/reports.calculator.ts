@@ -46,8 +46,6 @@ export interface SummaryTransactionRow {
   paymentMethod: PaymentMethod | null;
 }
 
-const fromCents = (cents: number) => cents / 100;
-
 export function monthRange(month: string): { start: string; endExclusive: string } {
   return { start: `${month}-01`, endExclusive: `${addMonths(month, 1)}-01` };
 }
@@ -58,6 +56,8 @@ const toIsoMillis = (ts: string) => `${ts.slice(0, 23)}Z`;
 /**
  * Fatura do mês (§2): a visão do razão (`buildInvoiceView`) com o cartão e os dados descritivos
  * das parcelas (descrição, categoria, data da compra, total de parcelas) e dos encargos.
+ * Fronteira da API (C3): a visão traz reais derivados de centavos (`cents / 100`); `toCents`
+ * os devolve a centavos inteiros exatos, uma única vez, aqui.
  */
 export function buildInvoice(input: {
   card: { id: string; name: string };
@@ -73,13 +73,13 @@ export function buildInvoice(input: {
     closingDate: view.closingDate,
     dueDate: view.dueDate,
     status: view.status,
-    previousBalance: view.previousBalance,
-    installmentsTotal: view.installmentsTotal,
-    chargesTotal: view.chargesTotal,
-    paymentsTotal: view.paymentsTotal,
-    coveredAmount: view.coveredAmount,
-    remaining: view.remaining,
-    amountDue: view.amountDue,
+    previousBalanceCents: toCents(view.previousBalance),
+    installmentsTotalCents: toCents(view.installmentsTotal),
+    chargesTotalCents: toCents(view.chargesTotal),
+    paymentsTotalCents: toCents(view.paymentsTotal),
+    coveredAmountCents: toCents(view.coveredAmount),
+    remainingCents: toCents(view.remaining),
+    amountDueCents: toCents(view.amountDue),
     // Ordem FIFO do razão (ordem de lançamento): a parte coberta é um prefixo. Detalhe ausente
     // (não deveria: mesmo snapshot) vira null
     items: view.installments.map((i) => {
@@ -92,24 +92,29 @@ export function buildInvoice(input: {
         purchaseDate: d?.purchaseDate ?? null,
         number: i.number,
         totalInstallments: d?.totalInstallments ?? null,
-        amount: i.amount,
+        amountCents: toCents(i.amount),
         dueDate: i.dueDate,
         closingDate: i.closingDate,
         status: i.status,
-        coveredAmount: i.coveredAmount,
-        remainingAmount: i.remainingAmount,
+        coveredAmountCents: toCents(i.coveredAmount),
+        remainingAmountCents: toCents(i.remainingAmount),
       };
     }),
     charges: view.charges.map((c) => ({
       id: c.id,
-      amount: c.amount,
+      amountCents: toCents(c.amount),
       description: chargeDescriptions.get(c.id) ?? null,
       createdAt: toIsoMillis(c.createdAt),
       status: c.status,
-      coveredAmount: c.coveredAmount,
-      remainingAmount: c.remainingAmount,
+      coveredAmountCents: toCents(c.coveredAmount),
+      remainingAmountCents: toCents(c.remainingAmount),
     })),
-    payments: view.payments,
+    payments: view.payments.map((p) => ({
+      id: p.id,
+      amountCents: toCents(p.amount),
+      paidOn: p.paidOn,
+      paidLate: p.paidLate,
+    })),
   };
 }
 
@@ -171,12 +176,12 @@ export function buildMonthlySummary(input: {
   const byCategory = groupSum([
     ...installments.map((i) => ({ key: i.category, cents: toCents(i.amount) })),
     ...transactions.map((t) => ({ key: t.category, cents: toCents(t.totalAmount) })),
-  ]).map((g) => ({ category: g.key, amount: fromCents(g.cents) }));
+  ]).map((g) => ({ category: g.key, amountCents: g.cents }));
 
   // Só o que é pago à vista (sem parcelas): o cartão já aparece em cardInstallments/byCard
   const byPaymentMethod = groupSum(
     transactions.map((t) => ({ key: t.paymentMethod, cents: toCents(t.totalAmount) })),
-  ).map((g) => ({ paymentMethod: g.key, amount: fromCents(g.cents) }));
+  ).map((g) => ({ paymentMethod: g.key, amountCents: g.cents }));
 
   const cardNames = new Map<string | null, string | null>();
   for (const c of charges) cardNames.set(c.cardId, c.cardName);
@@ -187,29 +192,28 @@ export function buildMonthlySummary(input: {
   ]).map((g) => ({
     cardId: g.key,
     cardName: cardNames.get(g.key) ?? null,
-    amount: fromCents(g.cents),
+    amountCents: g.cents,
   }));
 
+  // Fronteira da API (C3): tudo já somado em centavos inteiros, sem voltar a reais
   return {
     month,
     totals: {
-      spent: fromCents(cardCents + chargesCents + upfrontCents),
-      cardInstallments: fromCents(cardCents),
-      cardCharges: fromCents(chargesCents),
-      upfront: fromCents(upfrontCents),
+      spentCents: cardCents + chargesCents + upfrontCents,
+      cardInstallmentsCents: cardCents,
+      cardChargesCents: chargesCents,
+      upfrontCents,
     },
     installments: {
-      paid: fromCents(paidCents),
-      pending: fromCents(pendingCents),
-      overdue: fromCents(overdueCents),
+      paidCents,
+      pendingCents,
+      overdueCents,
     },
-    paidInMonth: fromCents(invoicePaidCents + upfrontCents),
+    paidInMonthCents: invoicePaidCents + upfrontCents,
     byCategory,
     byCard,
     byPaymentMethod,
-    receivablesPending:
-      receivablesPending === null
-        ? null
-        : fromCents(sumCents(receivablesPending, (v) => toCents(v))),
+    receivablesPendingCents:
+      receivablesPending === null ? null : sumCents(receivablesPending, (v) => toCents(v)),
   };
 }

@@ -7,8 +7,9 @@ import {
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-custom';
 import { Request } from 'express';
-import * as admin from 'firebase-admin';
-import { initializeFirebase } from '../config';
+import type * as admin from 'firebase-admin';
+import { FirebaseAdminService } from '../firebase/firebase-admin.service';
+import { errorTag } from '../common/error-tag';
 import { UsersService } from '../users/users.service';
 import { SessionWriteOptions, TokenCacheService } from './token-cache.service';
 import { User } from '../users/entities/user.entity';
@@ -31,9 +32,9 @@ export class FirebaseStrategy extends PassportStrategy(Strategy, 'firebase') {
   constructor(
     private readonly usersService: UsersService,
     private readonly tokenCache: TokenCacheService,
+    private readonly firebaseAdmin: FirebaseAdminService,
   ) {
     super();
-    initializeFirebase();
   }
 
   async validate(req: Request): Promise<User> {
@@ -53,21 +54,19 @@ export class FirebaseStrategy extends PassportStrategy(Strategy, 'firebase') {
     // Custa uma chamada extra ao Firebase, mas só ocorre fora do cache de sessão.
     let decoded: admin.auth.DecodedIdToken;
     try {
-      decoded = await admin.auth().verifyIdToken(token, true);
+      decoded = await this.firebaseAdmin.verifyIdToken(token, true);
     } catch (err) {
-      const code = (err as admin.FirebaseError).code;
+      const tag = errorTag(err);
       if (isFirebaseAdminTransientError(err)) {
         // Firebase fora/lento (ex.: falha ao buscar as chaves públicas ou checar revogação):
         // 503 para o cliente tentar de novo, em vez de 401, que o faria deslogar o usuário.
-        this.logger.warn(
-          `Firebase unavailable during token validation: ${code ?? (err as Error)?.name ?? 'unknown'}`,
-        );
+        this.logger.warn(`Firebase unavailable during token validation: ${tag}`);
         throw new ServiceUnavailableException(ErrorMessages.AUTH_PROVIDER_UNAVAILABLE);
       }
-      if (REVOCATION_CODES.has(code)) {
-        this.logger.warn(`Firebase token rejected: ${code}`);
+      if (REVOCATION_CODES.has(tag)) {
+        this.logger.warn(`Firebase token rejected: ${tag}`);
       } else {
-        this.logger.warn(`Firebase token validation failed: ${code}`);
+        this.logger.warn(`Firebase token validation failed: ${tag}`);
       }
       // Mesma mensagem genérica para qualquer motivo: não revela revogação/desativação
       throw new UnauthorizedException(ErrorMessages.INVALID_TOKEN);

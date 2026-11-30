@@ -1,87 +1,105 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { PaymentMethod } from '../../transactions/entities/transaction.entity';
+import { ApiCentsProperty } from '../../common/decorators/api-cents-property.decorator';
 
+// `enumName` vira $ref e descarta a description da propriedade: a regra vai na operação
+export const PAYMENT_METHOD_NULL_RULE = 'paymentMethod null = forma não informada (legado)';
+
+/** Totais do mês em centavos: spentCents = cardInstallmentsCents + cardChargesCents + upfrontCents. */
 export class SummaryTotalsDto {
-  @ApiProperty({
-    example: 2362.74,
-    description: 'Parcelas de cartão do mês + encargos do mês + à vista do mês',
-  })
-  spent!: number;
-  @ApiProperty({ example: 1800, description: 'Parcelas de cartão com vencimento no mês' })
-  cardInstallments!: number;
-  @ApiProperty({
-    example: 12.34,
-    description: 'Encargos (juros/IOF/multa) lançados nas faturas do mês; fora de byCategory',
-  })
-  cardCharges!: number;
-  @ApiProperty({
-    example: 550.4,
-    description:
-      'Transações à vista (sem parcelas: pix, dinheiro, débito, transferência, boleto ou ' +
+  @ApiCentsProperty(236274, 'Parcelas de cartão do mês + encargos do mês + à vista do mês')
+  spentCents!: number;
+  @ApiCentsProperty(180000, 'Parcelas de cartão com vencimento no mês')
+  cardInstallmentsCents!: number;
+  @ApiCentsProperty(
+    1234,
+    'Encargos (juros/IOF/multa) lançados nas faturas do mês; fora de byCategory',
+  )
+  cardChargesCents!: number;
+  @ApiCentsProperty(
+    55040,
+    'Transações à vista (sem parcelas: pix, dinheiro, débito, transferência, boleto ou ' +
       'legado sem forma), pagas na data da compra',
-  })
-  upfront!: number;
+  )
+  upfrontCents!: number;
 }
 
 /** Parcelas do mês por **valor** derivado (D21): parcialmente coberta conta nas duas partes. */
 export class SummaryInstallmentsDto {
-  @ApiProperty({ example: 900, description: 'Σ parte coberta pelos pagamentos de fatura' })
-  paid!: number;
-  @ApiProperty({ example: 900, description: 'Σ parte não coberta (inclui a vencida)' })
-  pending!: number;
-  @ApiProperty({ example: 0, description: 'Σ parte não coberta com vencimento antes de hoje' })
-  overdue!: number;
+  @ApiCentsProperty(90000, 'Σ parte coberta pelos pagamentos de fatura') paidCents!: number;
+  @ApiCentsProperty(90000, 'Σ parte não coberta (inclui a vencida)') pendingCents!: number;
+  @ApiCentsProperty(0, 'Σ parte não coberta com vencimento antes de hoje') overdueCents!: number;
 }
 
 export class CategoryAmountDto {
-  @ApiProperty({ nullable: true, type: String, example: 'Mercado' }) category!: string | null;
-  @ApiProperty({ example: 420.3 }) amount!: number;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'Mercado',
+    description: 'null = sem categoria',
+  })
+  category!: string | null;
+  @ApiCentsProperty(42030) amountCents!: number;
 }
 
 export class CardAmountDto {
-  @ApiProperty({ nullable: true, type: String, description: 'null = cartão removido' })
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    format: 'uuid',
+    description: 'null = cartão removido',
+  })
   cardId!: string | null;
   @ApiProperty({ nullable: true, type: String }) cardName!: string | null;
-  @ApiProperty({ example: 980 }) amount!: number;
+  @ApiCentsProperty(98000) amountCents!: number;
 }
 
+/** Forma de pagamento da transação à vista; `paymentMethod` null = legado sem forma informada. */
 export class PaymentMethodAmountDto {
   @ApiProperty({
     enum: PaymentMethod,
+    enumName: 'PaymentMethod',
     example: PaymentMethod.PIX,
     nullable: true,
-    description: 'null = forma não informada (transação legada)',
   })
   paymentMethod!: PaymentMethod | null;
-  @ApiProperty({ example: 320.5 }) amount!: number;
+  @ApiCentsProperty(32050) amountCents!: number;
 }
 
+/** Resumo do mês em regime de caixa (§7); dinheiro em centavos inteiros (C3). */
 export class MonthlySummaryResponseDto {
   @ApiProperty({ example: '2026-03' }) month!: string;
   @ApiProperty({ type: SummaryTotalsDto }) totals!: SummaryTotalsDto;
   @ApiProperty({ type: SummaryInstallmentsDto }) installments!: SummaryInstallmentsDto;
-  @ApiProperty({
-    example: 1550.4,
-    description:
-      'Informativo: pagamentos de fatura com paidOn no mês (legado sem data fica fora) + à vista',
-  })
-  paidInMonth!: number;
+  @ApiCentsProperty(
+    155040,
+    'Informativo: pagamentos de fatura com paidOn no mês (legado sem data fica fora) + à vista',
+  )
+  paidInMonthCents!: number;
   @ApiProperty({
     type: [CategoryAmountDto],
-    description: 'Parcelas + à vista por categoria (Σ = spent − cardCharges)',
+    description: 'Parcelas + à vista por categoria (Σ = spentCents − cardChargesCents)',
   })
   byCategory!: CategoryAmountDto[];
-  @ApiProperty({ type: [CardAmountDto], description: 'Parcelas + encargos do mês por cartão' })
+  @ApiProperty({
+    type: [CardAmountDto],
+    description:
+      'Parcelas + encargos do mês por cartão (Σ = cardInstallmentsCents + cardChargesCents)',
+  })
   byCard!: CardAmountDto[];
   @ApiProperty({
     type: [PaymentMethodAmountDto],
-    description: 'Transações à vista do mês por forma de pagamento, do maior valor (Σ = upfront)',
+    description:
+      'Transações à vista do mês por forma de pagamento, do maior valor (Σ = upfrontCents); ' +
+      `${PAYMENT_METHOD_NULL_RULE}`,
   })
   byPaymentMethod!: PaymentMethodAmountDto[];
   @ApiProperty({
     nullable: true,
-    type: Number,
-    description: 'Splits pendentes das transações do mês (somente plano premium; senão null)',
+    type: 'integer',
+    example: 15050,
+    description:
+      'Splits pendentes das transações do mês, em centavos (somente plano premium; senão null)',
   })
-  receivablesPending!: number | null;
+  receivablesPendingCents!: number | null;
 }

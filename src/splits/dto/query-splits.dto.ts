@@ -1,11 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsUUID } from 'class-validator';
+import { PaginationDto } from '../../common/dto/pagination.dto';
 
-/**
- * Não estende `PaginationDto`: a lista é sempre limitada aos splits de uma única transação
- * (Σ splits ≤ total da transação), então não cresce sem limite.
- */
-export class QuerySplitsDto {
+/** `transactionId` continua obrigatório; a lista (dos splits dessa transação) é paginada (C7). */
+export class QuerySplitsDto extends PaginationDto {
   @ApiProperty({
     format: 'uuid',
     example: '2b0d1c1e-8f1a-4c39-9d6e-0e0f7c2a9b11',

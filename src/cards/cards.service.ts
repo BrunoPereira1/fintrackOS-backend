@@ -7,10 +7,15 @@ import { UpdateCardDto } from './dto/update-card.dto';
 import { CardResponseDto } from './dto/card-response.dto';
 import { ErrorMessages } from '../common/constants/error-messages';
 import { Clock } from '../common/clock';
-import { toCents } from '../common/money';
+import { centsToDecimalNumber } from '../common/money';
 import { mapTransactionConflict } from '../common/db-errors';
 import { InvoiceLedgerQuery } from '../invoices/invoice-ledger.query';
-import { buildCardLedger, cardBalance, CardLedger } from '../invoices/invoice-ledger.calculator';
+import {
+  buildCardLedger,
+  cardBalanceCents,
+  CardLedger,
+} from '../invoices/invoice-ledger.calculator';
+import { CardMapper } from './card.mapper';
 import { InstallmentsService } from '../installments/installments.service';
 import { CardInvoiceDatesService } from '../invoices/card-invoice-dates.service';
 
@@ -28,7 +33,12 @@ export class CardsService {
   ) {}
 
   async create(userId: string, dto: CreateCardDto): Promise<CardResponseDto> {
-    const card = this.cardsRepo.create({ ...dto, userId });
+    const { creditLimitCents, ...fields } = dto;
+    const card = this.cardsRepo.create({
+      ...fields,
+      creditLimit: centsToDecimalNumber(creditLimitCents),
+      userId,
+    });
     this.logger.log(`Creating card for user ${userId}`);
     const saved = await this.cardsRepo.save(card);
     // Cartão novo não tem lançamentos: razão vazio, sem consulta
@@ -110,7 +120,9 @@ export class CardsService {
         };
         await this.invoiceDates.recordClosedInvoices(em, card.id, userId, newDays, today);
       }
-      Object.assign(card, dto);
+      const { creditLimitCents, ...fields } = dto;
+      Object.assign(card, fields);
+      if (creditLimitCents !== undefined) card.creditLimit = centsToDecimalNumber(creditLimitCents);
       if (daysChanged) {
         await this.installmentsService.rescheduleOpenInvoices(
           em,
@@ -176,7 +188,7 @@ export class CardsService {
     ledger?: CardLedger,
     today = this.clock.today(),
   ): CardResponseDto {
-    const balance = cardBalance(
+    const balance = cardBalanceCents(
       ledger ??
         buildCardLedger({
           card,
@@ -186,19 +198,6 @@ export class CardsService {
           today,
         }),
     );
-    return {
-      id: card.id,
-      name: card.name,
-      brand: card.brand,
-      closingDay: card.closingDay,
-      dueDay: card.dueDay,
-      // decimal chega do Postgres como string: responde número, como os saldos
-      creditLimit: toCents(card.creditLimit) / 100,
-      userId: card.userId,
-      archivedAt: card.archivedAt ?? null,
-      ...balance,
-      createdAt: card.createdAt,
-      updatedAt: card.updatedAt,
-    };
+    return CardMapper.toDto(card, balance);
   }
 }

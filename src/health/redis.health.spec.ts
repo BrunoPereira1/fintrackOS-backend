@@ -72,8 +72,12 @@ describe('RedisHealthIndicator', () => {
     await expect(indicator.isHealthy('redis')).resolves.toEqual({ redis: { status: 'up' } });
   });
 
-  it('não vaza o erro interno na resposta e loga o detalhe', async () => {
-    mockClient.ping.mockRejectedValue(new Error('NOAUTH Authentication required. 10.0.0.5:6379'));
+  it('não vaza o erro interno na resposta e loga só o errorTag (code/name), nunca err.message', async () => {
+    mockClient.ping.mockRejectedValue(
+      Object.assign(new Error('NOAUTH Authentication required. 10.0.0.5:6379'), {
+        code: 'NOAUTH',
+      }),
+    );
     const indicator = new RedisHealthIndicator(config({}));
 
     const err = await indicator.isHealthy('redis').catch((e: unknown) => e);
@@ -83,6 +87,25 @@ describe('RedisHealthIndicator', () => {
       redis: { status: 'down', message: 'unavailable' },
     });
     expect(JSON.stringify((err as HealthCheckError).causes)).not.toContain('NOAUTH');
-    expect(Logger.prototype.error).toHaveBeenCalledWith(expect.stringContaining('NOAUTH'));
+    expect(Logger.prototype.error).toHaveBeenCalledWith('Redis health check failed: NOAUTH');
+    expect(JSON.stringify((Logger.prototype.error as jest.Mock).mock.calls)).not.toContain(
+      '10.0.0.5',
+    );
+  });
+
+  it('listener de error loga só o errorTag (sem err.message)', () => {
+    new RedisHealthIndicator(config({}));
+
+    emit(
+      'error',
+      Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:6379'), { code: 'ECONNREFUSED' }),
+    );
+
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(
+      'Redis unavailable for health check: ECONNREFUSED',
+    );
+    expect(JSON.stringify((Logger.prototype.warn as jest.Mock).mock.calls)).not.toContain(
+      '10.0.0.5',
+    );
   });
 });

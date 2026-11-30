@@ -70,3 +70,13 @@ jobs:
       - name: Verificar drift entre entities e migrations
         run: npm run migration:check
       - run: npm run test:e2e -- --ci
+      - name: OpenAPI versionado em dia (openapi.json)
+        # O export não conecta em Postgres/Redis/Firebase (NestFactory preview); fica neste job só
+        # por já ter o ambiente completo. `git status --porcelain` (e não só `git diff`) pega também
+        # o caso de o arquivo nunca ter sido commitado (untracked).
+        run: |
+          npm run openapi:export
+          git diff --exit-code openapi.json && [ -z "$(git status --porcelain -- openapi.json)" ] || {
+            echo "::error file=openapi.json::openapi.json desatualizado — rode npm run openapi:export e commite"
+            exit 1
+          }

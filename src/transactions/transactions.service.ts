@@ -9,7 +9,6 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DeepPartial, EntityManager, Repository } from 'typeorm';
-import { DateUtils } from 'typeorm/util/DateUtils';
 import { PaymentMethod, Transaction } from './entities/transaction.entity';
 import { Installment } from '../installments/entities/installment.entity';
 import { TransactionItem } from './entities/transaction-item.entity';
@@ -19,9 +18,13 @@ import { QueryTransactionsDto } from './dto/query-transactions.dto';
 import { CardsService } from '../cards/cards.service';
 import { InstallmentCalculatorService } from '../installments/installment-calculator.service';
 import { ErrorMessages } from '../common/constants/error-messages';
+import { planRequiredException } from '../common/errors/error-codes';
 import { Plan } from '../users/enums/plan.enum';
 import { hasRequiredPlan } from '../auth/plan-access';
-import { splitCents, sumCents, toCents } from '../common/money';
+import { centsToDecimalNumber, splitCents, sumCents, toCents } from '../common/money';
+import { toDateString } from '../common/calendar-date';
+import { Clock } from '../common/clock';
+import { resolveInstallmentState } from '../installments/installment-state';
 import { SplitStatus } from '../splits/entities/cost-split.entity';
 import { CreditCard } from '../cards/entities/credit-card.entity';
 import { mapTransactionConflict } from '../common/db-errors';
@@ -30,6 +33,8 @@ import { CardInvoiceDatesService } from '../invoices/card-invoice-dates.service'
 import {
   hasCoveredInstallmentInClosedInvoice,
   installmentsFallInClosedInvoice,
+  installmentStates,
+  LedgerItemState,
 } from '../invoices/invoice-ledger.calculator';
 
 const TX_RELATIONS = ['items', 'installments', 'splits', 'splits.contact'];
@@ -56,6 +61,17 @@ export interface PaginatedResult<T> {
   limit: number;
 }
 
+/** Transação com relações + estado derivado de cada parcela, por id (`TransactionMapper`). */
+export interface TransactionDetail {
+  transaction: Transaction;
+  installmentStates: Map<string, LedgerItemState>;
+}
+
+/** Campos editáveis já na unidade da entity (decimal em reais), após a fronteira C3. */
+type TransactionChanges = Omit<UpdateTransactionDto, 'totalAmountCents'> & {
+  totalAmount?: number;
+};
+
 @Injectable()
 export class TransactionsService {
   private readonly logger = new Logger(TransactionsService.name);
@@ -69,30 +85,39 @@ export class TransactionsService {
     private readonly calculator: InstallmentCalculatorService,
     private readonly ledgers: InvoiceLedgerQuery,
     private readonly invoiceDates: CardInvoiceDatesService,
+    private readonly clock: Clock,
   ) {}
 
   async create(userId: string, userPlan: Plan, dto: CreateTransactionDto): Promise<Transaction> {
-    const { items, cardId, installmentsCount, paymentMethod, ...txData } = dto;
+    const { items: apiItems, cardId, installmentsCount, paymentMethod, ...apiData } = dto;
+    // Fronteira C3: centavos da API → decimal exato da entity; daqui em diante, regra inalterada
+    const { totalAmountCents, ...txData } = apiData;
+    const totalAmount = centsToDecimalNumber(totalAmountCents);
+    const items = apiItems?.map(({ unitPriceCents, ...item }) => ({
+      ...item,
+      unitPrice: centsToDecimalNumber(unitPriceCents),
+    }));
 
     // Transações simples são BASIC; vincular a cartão (e parcelar) exige o plano de cartões
     if (cardId && !hasRequiredPlan(userPlan, Plan.INTERMEDIATE)) {
-      throw new ForbiddenException(ErrorMessages.PLAN_REQUIRED(Plan.INTERMEDIATE));
+      throw planRequiredException(Plan.INTERMEDIATE);
     }
 
     const resolvedPaymentMethod = resolvePaymentMethod(Boolean(cardId), paymentMethod);
 
-    this.assertItemsMatchTotal(items, dto.totalAmount);
+    this.assertItemsMatchTotal(items, totalAmount);
 
     if (!cardId && installmentsCount && installmentsCount > 1) {
       throw new UnprocessableEntityException(ErrorMessages.INSTALLMENTS_REQUIRE_CARD);
     }
 
     // D29: compra no cartão sempre tem parcelas (à vista = 1); sem cartão é 1x e total ≥ 0,01
-    if (cardId) assertTotalCoversInstallments(dto.totalAmount, installmentsCount ?? 1);
+    if (cardId) assertTotalCoversInstallments(totalAmount, installmentsCount ?? 1);
 
     const build = (installments?: DeepPartial<Installment>[]) =>
       this.transactionsRepo.create({
         ...txData,
+        totalAmount,
         userId,
         cardId: cardId ?? null,
         paymentMethod: resolvedPaymentMethod,
@@ -111,7 +136,7 @@ export class TransactionsService {
           // com datas gravadas por fatura (D31/D32, lidas sob a trava)
           const recordedDates = await this.invoiceDates.findRecorded(em, card.id, userId);
           const installments = this.calculator.calculate({
-            totalAmount: dto.totalAmount,
+            totalAmount,
             installmentsCount: installmentsCount ?? 1,
             purchaseDate: dto.date,
             card,
@@ -130,9 +155,9 @@ export class TransactionsService {
   ): Promise<PaginatedResult<Transaction>> {
     const { page, limit, type, category, cardId, dateFrom, dateTo } = query;
 
+    // Resumo (C6): a listagem não carrega itens, parcelas nem splits
     const qb = this.transactionsRepo
       .createQueryBuilder('t')
-      .leftJoinAndSelect('t.items', 'items')
       .where('t.user_id = :userId', { userId })
       .orderBy('t.date', 'DESC');
 
@@ -156,6 +181,40 @@ export class TransactionsService {
    */
   async findOne(id: string, userId: string): Promise<Transaction> {
     return this.findOwned(id, userId, TX_RELATIONS);
+  }
+
+  /**
+   * Detalhe (`GET /transactions/:id`, C6): a transação com relações + o estado **derivado** de
+   * cada parcela — de cartão pelo razão da fatura, órfã legada pelo status gravado (D18) —, como
+   * em `GET /installments/:id`. Transação e razão lidos no mesmo snapshot (`REPEATABLE READ`).
+   */
+  async findDetail(id: string, userId: string): Promise<TransactionDetail> {
+    return this.transactionsRepo.manager.transaction('REPEATABLE READ', async (em) => {
+      const transaction = await em
+        .getRepository(Transaction)
+        .findOne({ where: { id }, relations: TX_RELATIONS });
+      this.assertOwned(transaction, userId);
+
+      const states = new Map<string, LedgerItemState>();
+      if (!transaction.installments?.length) return { transaction, installmentStates: states };
+
+      const today = this.clock.today();
+      const ledger = transaction.cardId
+        ? await this.ledgers.loadLedger(userId, transaction.cardId, em, today)
+        : undefined;
+      const cardStates = ledger ? installmentStates(ledger) : new Map<string, LedgerItemState>();
+      for (const installment of transaction.installments) {
+        const row = {
+          id: installment.id,
+          cardId: transaction.cardId,
+          status: installment.status,
+          amount: installment.amount,
+          dueDate: toDateString(installment.dueDate),
+        };
+        states.set(installment.id, resolveInstallmentState(row, cardStates, today));
+      }
+      return { transaction, installmentStates: states };
+    });
   }
 
   /**
@@ -254,7 +313,13 @@ export class TransactionsService {
    *   única transação de banco, e é bloqueada (422) se
    *   alguma cair em fatura fechada (D24). Cartão arquivado também edita (D12).
    */
-  async update(id: string, userId: string, dto: UpdateTransactionDto): Promise<Transaction> {
+  async update(id: string, userId: string, apiDto: UpdateTransactionDto): Promise<Transaction> {
+    // Fronteira C3: centavos da API → decimal exato da entity; daqui em diante, regra inalterada
+    const { totalAmountCents, ...rest } = apiDto;
+    const dto: TransactionChanges =
+      totalAmountCents === undefined
+        ? rest
+        : { ...rest, totalAmount: centsToDecimalNumber(totalAmountCents) };
     return this.runLocked(
       id,
       userId,
@@ -402,12 +467,4 @@ function redistributeAmounts(installments: Installment[], totalCents: number): v
   ordered.forEach((installment, i) => {
     installment.amount = parts[i] / 100;
   });
-}
-
-/**
- * Coluna `date` chega do driver como 'YYYY-MM-DD'; em memória pode ser `Date` — nesse caso usa
- * a data local, mesmo critério do TypeORM ao gravar (`DateUtils.mixedDateToDateString`).
- */
-function toDateString(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : DateUtils.mixedDateToDateString(value);
 }

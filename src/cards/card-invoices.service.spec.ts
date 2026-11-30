@@ -54,16 +54,16 @@ describe('CardInvoicesService', () => {
   });
 
   it('pagamento: transação → trava o cartão (posse) → grava com o mesmo em; resposta tipada', async () => {
-    const result = await service.addPayment(CARD.id, USER_ID, '2026-03', { amount: 150.5 });
+    const result = await service.addPayment(CARD.id, USER_ID, '2026-03', { amountCents: 15050 });
 
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
     expect(cards.lockOwned).toHaveBeenCalledWith(em, CARD.id, USER_ID);
-    expect(entries.addPayment).toHaveBeenCalledWith(em, CARD, '2026-03', { amount: 150.5 });
+    expect(entries.addPayment).toHaveBeenCalledWith(em, CARD, '2026-03', { amountCents: 15050 });
     expect(result).toEqual({
       id: 'p1',
       cardId: CARD.id,
       invoiceMonth: '2026-03',
-      amount: 150.5,
+      amountCents: 15050,
       paidOn: '2026-03-15',
       createdAt: CREATED,
     });
@@ -78,24 +78,24 @@ describe('CardInvoicesService', () => {
   });
 
   it('encargo: grava com o cartão travado', async () => {
-    const result = await service.addCharge(CARD.id, USER_ID, '2026-03', { amount: 12.3 });
-    expect(entries.addCharge).toHaveBeenCalledWith(em, CARD, '2026-03', { amount: 12.3 });
-    expect(result).toMatchObject({ id: 'c1', amount: 12.3, description: null });
+    const result = await service.addCharge(CARD.id, USER_ID, '2026-03', { amountCents: 1230 });
+    expect(entries.addCharge).toHaveBeenCalledWith(em, CARD, '2026-03', { amountCents: 1230 });
+    expect(result).toMatchObject({ id: 'c1', amountCents: 1230, description: null });
   });
 
   it('cartão de outro usuário: lockOwned barra (403) e nada é gravado', async () => {
     cards.lockOwned.mockRejectedValue(new ForbiddenException(ErrorMessages.ACCESS_DENIED));
-    await expect(service.addPayment(CARD.id, 'outro', '2026-03', { amount: 1 })).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      service.addPayment(CARD.id, 'outro', '2026-03', { amountCents: 100 }),
+    ).rejects.toThrow(ForbiddenException);
     expect(entries.addPayment).not.toHaveBeenCalled();
   });
 
   it('cartão inexistente: lockOwned barra (404) e nada é gravado', async () => {
     cards.lockOwned.mockRejectedValue(new NotFoundException(ErrorMessages.NOT_FOUND.CARD));
-    await expect(service.addCharge(CARD.id, USER_ID, '2026-03', { amount: 1 })).rejects.toThrow(
-      NotFoundException,
-    );
+    await expect(
+      service.addCharge(CARD.id, USER_ID, '2026-03', { amountCents: 100 }),
+    ).rejects.toThrow(NotFoundException);
     expect(entries.addCharge).not.toHaveBeenCalled();
   });
 
@@ -103,8 +103,8 @@ describe('CardInvoicesService', () => {
     dataSource.transaction.mockRejectedValue(
       new QueryFailedError('SQL', [], Object.assign(new Error('pg'), { code: '40001' })),
     );
-    await expect(service.addCharge(CARD.id, USER_ID, '2026-03', { amount: 1 })).rejects.toThrow(
-      new ConflictException(ErrorMessages.CONCURRENT_UPDATE),
-    );
+    await expect(
+      service.addCharge(CARD.id, USER_ID, '2026-03', { amountCents: 100 }),
+    ).rejects.toThrow(new ConflictException(ErrorMessages.CONCURRENT_UPDATE));
   });
 });

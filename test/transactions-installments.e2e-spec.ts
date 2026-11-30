@@ -1,5 +1,9 @@
 import { randomUUID } from 'crypto';
-import { BadRequestException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
@@ -18,6 +22,9 @@ import { Installment } from '../src/installments/entities/installment.entity';
 import { Transaction } from '../src/transactions/entities/transaction.entity';
 import { User } from '../src/users/entities/user.entity';
 import { Plan } from '../src/users/enums/plan.enum';
+import { toCents } from '../src/common/money';
+import { TransactionMapper } from '../src/transactions/transaction.mapper';
+import { InstallmentsService } from '../src/installments/installments.service';
 
 /**
  * Parcelas contra o Postgres real: datas gravadas na coluna `date` e troca das parcelas
@@ -85,7 +92,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
   const createCardTx = (totalAmount: number, date: string, installmentsCount?: number) =>
     service.create(user.id, Plan.PREMIUM, {
       description: 'Compra e2e',
-      totalAmount,
+      totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
       date,
       type: TransactionType.VARIABLE,
       cardId: card.id,
@@ -110,7 +117,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
   it('mudar valor e data troca as parcelas no banco, sem deixar órfãs', async () => {
     const tx = await createCardTx(300, '2026-01-10', 3);
 
-    await service.update(tx.id, user.id, { totalAmount: 600, date: '2026-02-26' });
+    await service.update(tx.id, user.id, { totalAmountCents: 60000, date: '2026-02-26' });
 
     expect(await dueDates(tx.id)).toEqual([
       ['2026-04-05', 200],
@@ -148,7 +155,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
     const buyWith = (cardId: string) =>
       service.create(user.id, Plan.PREMIUM, {
         description: 'Compra e2e',
-        totalAmount: 10,
+        totalAmountCents: 1000,
         date: '2026-01-10',
         type: TransactionType.VARIABLE,
         cardId,
@@ -210,15 +217,17 @@ describe('Transações e parcelas (e2e, banco real)', () => {
       const tx = await createCardTx(3, '2026-01-10', 3);
       const before = await dueDates(tx.id);
 
-      await expect(service.update(tx.id, user.id, { totalAmount: 0.02 })).rejects.toThrow(tooSmall);
+      await expect(service.update(tx.id, user.id, { totalAmountCents: 2 })).rejects.toThrow(
+        tooSmall,
+      );
       await expect(
-        service.update(tx.id, user.id, { totalAmount: 0.02, date: '2026-01-11' }),
+        service.update(tx.id, user.id, { totalAmountCents: 2, date: '2026-01-11' }),
       ).rejects.toThrow(tooSmall);
       expect(await dueDates(tx.id)).toEqual(before);
 
-      await service.update(tx.id, user.id, { totalAmount: 0.03 });
+      await service.update(tx.id, user.id, { totalAmountCents: 3 });
       expect((await dueDates(tx.id)).map(([, amount]) => amount)).toEqual([0.01, 0.01, 0.01]);
-      await service.update(tx.id, user.id, { totalAmount: 0.06, date: '2026-01-11' });
+      await service.update(tx.id, user.id, { totalAmountCents: 6, date: '2026-01-11' });
       expect((await dueDates(tx.id)).map(([, amount]) => amount)).toEqual([0.02, 0.02, 0.02]);
     });
 
@@ -251,7 +260,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
       });
       const tx = await service.create(user.id, Plan.PREMIUM, {
         description: 'Compra e2e',
-        totalAmount: 3,
+        totalAmountCents: 300,
         date: '2026-01-10',
         type: TransactionType.VARIABLE,
         cardId: gone.id,
@@ -260,9 +269,11 @@ describe('Transações e parcelas (e2e, banco real)', () => {
       await db.getRepository(CreditCard).delete(gone.id); // legado: vira órfã (card_id NULL)
       const before = await dueDates(tx.id);
 
-      await expect(service.update(tx.id, user.id, { totalAmount: 0.02 })).rejects.toThrow(tooSmall);
+      await expect(service.update(tx.id, user.id, { totalAmountCents: 2 })).rejects.toThrow(
+        tooSmall,
+      );
       // acima do limite, a órfã continua barrada pela falta de cartão
-      await expect(service.update(tx.id, user.id, { totalAmount: 0.03 })).rejects.toThrow(
+      await expect(service.update(tx.id, user.id, { totalAmountCents: 3 })).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.CARD_REQUIRED_FOR_RECALC),
       );
       expect(await dueDates(tx.id)).toEqual(before);
@@ -275,7 +286,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
     const buy = (totalAmount: number, date: string, cardId = card2.id) =>
       service.create(user.id, Plan.PREMIUM, {
         description: 'Compra e2e',
-        totalAmount,
+        totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
         date,
         type: TransactionType.VARIABLE,
         cardId,
@@ -296,10 +307,10 @@ describe('Transações e parcelas (e2e, banco real)', () => {
 
     it('D20: coberta em fatura fechada → 422 e nada muda no banco', async () => {
       const tx = await buy(100, '2026-02-20'); // fatura 2026-03 (fechou 10/03)
-      await cardInvoices.addPayment(card2.id, user.id, '2026-03', { amount: 100 });
+      await cardInvoices.addPayment(card2.id, user.id, '2026-03', { amountCents: 10000 });
       const before = await dueDates(tx.id);
 
-      await expect(service.update(tx.id, user.id, { totalAmount: 150 })).rejects.toThrow(
+      await expect(service.update(tx.id, user.id, { totalAmountCents: 15000 })).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.PURCHASE_COVERED_IN_CLOSED_INVOICE),
       );
       expect(await dueDates(tx.id)).toEqual(before);
@@ -307,10 +318,60 @@ describe('Transações e parcelas (e2e, banco real)', () => {
 
     it('D20: coberta em fatura ainda aberta → recalcula (o pagamento só se realoca)', async () => {
       const tx = await buy(100, '2026-03-12'); // fatura 2026-04 (fecha 10/04)
-      await cardInvoices.addPayment(card2.id, user.id, '2026-04', { amount: 100 });
+      await cardInvoices.addPayment(card2.id, user.id, '2026-04', { amountCents: 10000 });
 
-      await service.update(tx.id, user.id, { totalAmount: 150 });
+      await service.update(tx.id, user.id, { totalAmountCents: 15000 });
       expect(await dueDates(tx.id)).toEqual([['2026-04-17', 150]]);
+    });
+
+    it('C6: detalhe traz as parcelas com o mesmo status/coberto do GET /installments/:id', async () => {
+      const own = await db.getRepository(CreditCard).save({
+        name: 'Cartão detalhe',
+        brand: CardBrand.VISA,
+        closingDay: 10,
+        dueDay: 17,
+        creditLimit: 0,
+        userId: user.id,
+      });
+      const tx = await service.create(user.id, Plan.PREMIUM, {
+        description: 'Detalhe e2e',
+        totalAmountCents: 30000,
+        date: '2026-02-20', // faturas 2026-03 (fechada, vence 17/03), 04 e 05
+        type: TransactionType.VARIABLE,
+        cardId: own.id,
+        installmentsCount: 3,
+      });
+      await cardInvoices.addPayment(own.id, user.id, '2026-03', { amountCents: 4000 });
+
+      const { transaction, installmentStates } = await service.findDetail(tx.id, user.id);
+      const dto = TransactionMapper.toDetailDto(transaction, installmentStates);
+
+      expect(dto.totalAmountCents).toBe(30000);
+      expect(
+        dto.installments.map((i) => [
+          i.number,
+          i.dueDate,
+          i.amountCents,
+          i.coveredAmountCents,
+          i.remainingAmountCents,
+        ]),
+      ).toEqual([
+        [1, '2026-03-17', 10000, 4000, 6000],
+        [2, '2026-04-17', 10000, 0, 10000],
+        [3, '2026-05-17', 10000, 0, 10000],
+      ]);
+      const installments = moduleRef.get(InstallmentsService);
+      for (const i of dto.installments) {
+        const one = await installments.findOne(i.id, user.id);
+        expect([i.status, i.coveredAmountCents, i.remainingAmountCents]).toEqual([
+          one.status,
+          toCents(one.coveredAmount),
+          toCents(one.remainingAmount),
+        ]);
+      }
+      await expect(service.findDetail(tx.id, randomUUID())).rejects.toThrow(
+        new ForbiddenException(ErrorMessages.ACCESS_DENIED),
+      );
     });
 
     it('D20 na mudança de data: tirar parcela coberta de fatura fechada → 422', async () => {
@@ -323,7 +384,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
         userId: user.id,
       });
       const tx = await buy(100, '2026-02-20', own.id); // fatura 2026-03 (fechada)
-      await cardInvoices.addPayment(own.id, user.id, '2026-03', { amount: 100 });
+      await cardInvoices.addPayment(own.id, user.id, '2026-03', { amountCents: 10000 });
 
       await expect(service.update(tx.id, user.id, { date: '2026-03-12' })).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.PURCHASE_COVERED_IN_CLOSED_INVOICE),
@@ -365,7 +426,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
       });
       const tx = await service.create(user.id, Plan.PREMIUM, {
         description: 'Compra e2e',
-        totalAmount: 300,
+        totalAmountCents: 30000,
         date: '2026-02-20', // faturas 2026-03 (fechada, não coberta), 04 e 05
         type: TransactionType.VARIABLE,
         cardId: own.id,
@@ -392,7 +453,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
         ['2026-05-09', '2026-05-03'],
       ]);
 
-      await service.update(tx.id, user.id, { totalAmount: 100 });
+      await service.update(tx.id, user.id, { totalAmountCents: 10000 });
 
       expect(await stored()).toEqual(
         before.map((i, n) => ({ ...i, amount: [33.33, 33.33, 33.34][n] })),
@@ -416,7 +477,7 @@ describe('Transações e parcelas (e2e, banco real)', () => {
       );
       expect(await db.getRepository(Transaction).count({ where: { cardId: archived.id } })).toBe(1);
 
-      await service.update(tx.id, user.id, { totalAmount: 120 });
+      await service.update(tx.id, user.id, { totalAmountCents: 12000 });
       expect(await dueDates(tx.id)).toEqual([['2026-04-17', 120]]);
     });
   });

@@ -1,6 +1,6 @@
 import { InstallmentStatus } from '../installments/installment-status.enum';
 import { PaymentMethod } from '../transactions/entities/transaction.entity';
-import { sumCents, toCents } from '../common/money';
+import { sumCents } from '../common/money';
 import {
   buildCardLedger,
   buildInvoiceView,
@@ -14,6 +14,16 @@ import {
   SummaryInstallmentRow,
   SummaryTransactionRow,
 } from './reports.calculator';
+
+/** Todo valor numérico de um campo `...Cents` (em qualquer profundidade) é inteiro. */
+function expectCentsAreIntegers(value: unknown): void {
+  if (Array.isArray(value)) return value.forEach(expectCentsAreIntegers);
+  if (value === null || typeof value !== 'object') return;
+  for (const [key, v] of Object.entries(value)) {
+    if (key.endsWith('Cents') && v !== null) expect(Number.isInteger(v)).toBe(true);
+    expectCentsAreIntegers(v);
+  }
+}
 
 describe('reports.calculator', () => {
   describe('monthRange', () => {
@@ -79,13 +89,13 @@ describe('reports.calculator', () => {
         closingDate: '2026-03-10',
         dueDate: '2026-03-17',
         status: 'partially_paid',
-        previousBalance: 0,
-        installmentsTotal: 60,
-        chargesTotal: 5,
-        paymentsTotal: 40,
-        coveredAmount: 40,
-        remaining: 25,
-        amountDue: 25,
+        previousBalanceCents: 0,
+        installmentsTotalCents: 6000,
+        chargesTotalCents: 500,
+        paymentsTotalCents: 4000,
+        coveredAmountCents: 4000,
+        remainingCents: 2500,
+        amountDueCents: 2500,
       });
       expect(invoice.items).toEqual([
         {
@@ -96,27 +106,27 @@ describe('reports.calculator', () => {
           purchaseDate: '2026-01-20',
           number: 2,
           totalInstallments: 3,
-          amount: 60,
+          amountCents: 6000,
           dueDate: '2026-03-17',
           closingDate: '2026-03-10',
           status: 'overdue',
-          coveredAmount: 40,
-          remainingAmount: 20,
+          coveredAmountCents: 4000,
+          remainingAmountCents: 2000,
         },
       ]);
       expect(invoice.charges).toEqual([
         {
           id: 'ch1',
-          amount: 5,
+          amountCents: 500,
           description: 'Juros',
           createdAt: '2026-03-12T09:30:00.654Z',
           status: 'overdue',
-          coveredAmount: 0,
-          remainingAmount: 5,
+          coveredAmountCents: 0,
+          remainingAmountCents: 500,
         },
       ]);
       expect(invoice.payments).toEqual([
-        { id: 'p1', amount: 40, paidOn: '2026-03-18', paidLate: true },
+        { id: 'p1', amountCents: 4000, paidOn: '2026-03-18', paidLate: true },
       ]);
     });
 
@@ -128,6 +138,63 @@ describe('reports.calculator', () => {
         chargeDescriptions: new Map(),
       });
       expect(invoice.charges[0].description).toBeNull();
+    });
+
+    it('centavos exatos (0.29, 1234567.89), sem campo em reais; amountDue = previousBalance + remaining', () => {
+      const big = buildCardLedger({
+        card: { closingDay: 10, dueDay: 17, creditLimit: 99999999 },
+        installments: [
+          {
+            id: 'a',
+            transactionId: 't1',
+            transactionCreatedAt: '2026-01-01T12:00:00.000001Z',
+            number: 1,
+            amount: '0.29',
+            dueDate: '2026-02-17',
+            closingDate: '2026-02-10',
+          },
+          {
+            id: 'b',
+            transactionId: 't2',
+            transactionCreatedAt: '2026-02-01T12:00:00.000001Z',
+            number: 1,
+            amount: '1234567.89',
+            dueDate: '2026-03-17',
+            closingDate: '2026-03-10',
+          },
+        ],
+        charges: [],
+        payments: [{ id: 'p', invoiceMonth: '2026-03', amount: '0.58', paidOn: '2026-03-18' }],
+        today: '2026-03-20',
+      });
+      const invoice = buildInvoice({
+        card: { id: 'card-1', name: 'Nubank' },
+        view: buildInvoiceView(big, '2026-03'),
+        details: new Map(),
+        chargeDescriptions: new Map(),
+      });
+
+      // FIFO: os 0.58 cobrem fevereiro (0.29) e 0.29 de março
+      expect(invoice).toMatchObject({
+        previousBalanceCents: 0,
+        installmentsTotalCents: 123456789,
+        paymentsTotalCents: 58,
+        coveredAmountCents: 29,
+        remainingCents: 123456760,
+        amountDueCents: 123456760,
+      });
+      expect(invoice.amountDueCents).toBe(invoice.previousBalanceCents + invoice.remainingCents);
+      expect(invoice.items[0]).toMatchObject({
+        amountCents: 123456789,
+        coveredAmountCents: 29,
+        remainingAmountCents: 123456760,
+      });
+      for (const old of ['previousBalance', 'remaining', 'amountDue', 'paymentsTotal']) {
+        expect(invoice).not.toHaveProperty(old);
+      }
+      expect(invoice.items[0]).not.toHaveProperty('amount');
+      expect(invoice.payments[0]).not.toHaveProperty('amount');
+      expectCentsAreIntegers(invoice);
     });
   });
 
@@ -198,24 +265,28 @@ describe('reports.calculator', () => {
       });
 
       expect(summary.totals).toEqual({
-        spent: 194.53,
-        cardInstallments: 144.33,
-        cardCharges: 0,
-        upfront: 50.2,
+        spentCents: 19453,
+        cardInstallmentsCents: 14433,
+        cardChargesCents: 0,
+        upfrontCents: 5020,
       });
       // pago = 13.33 + 0.10 + 9.90; não coberto = 100 + 20 + 1; vencido = tudo não coberto
-      expect(summary.installments).toEqual({ paid: 23.33, pending: 121, overdue: 121 });
+      expect(summary.installments).toEqual({
+        paidCents: 2333,
+        pendingCents: 12100,
+        overdueCents: 12100,
+      });
       expect(summary.byCategory).toEqual([
-        { category: 'Casa', amount: 110.9 },
-        { category: 'Mercado', amount: 83.33 },
-        { category: null, amount: 0.3 },
+        { category: 'Casa', amountCents: 11090 },
+        { category: 'Mercado', amountCents: 8333 },
+        { category: null, amountCents: 30 },
       ]);
       expect(summary.byCard).toEqual([
-        { cardId: 'card-1', cardName: 'Nubank', amount: 133.33 },
-        { cardId: null, cardName: null, amount: 10.9 },
-        { cardId: 'card-2', cardName: 'Inter', amount: 0.1 },
+        { cardId: 'card-1', cardName: 'Nubank', amountCents: 13333 },
+        { cardId: null, cardName: null, amountCents: 1090 },
+        { cardId: 'card-2', cardName: 'Inter', amountCents: 10 },
       ]);
-      expect(summary.receivablesPending).toBeNull();
+      expect(summary.receivablesPendingCents).toBeNull();
     });
 
     it('cardCharges: encargos do mês entram em spent e byCard, não em byCategory (D23)', () => {
@@ -232,20 +303,20 @@ describe('reports.calculator', () => {
       });
 
       expect(summary.totals).toEqual({
-        spent: 122.35,
-        cardInstallments: 100,
-        cardCharges: 12.35,
-        upfront: 10,
+        spentCents: 12235,
+        cardInstallmentsCents: 10000,
+        cardChargesCents: 1235,
+        upfrontCents: 1000,
       });
       expect(summary.byCard).toEqual([
-        { cardId: 'card-1', cardName: 'Nubank', amount: 112.34 },
-        { cardId: 'card-3', cardName: 'Só encargo', amount: 0.01 },
+        { cardId: 'card-1', cardName: 'Nubank', amountCents: 11234 },
+        { cardId: 'card-3', cardName: 'Só encargo', amountCents: 1 },
       ]);
-      expect(sumCents(summary.byCategory, (g) => toCents(g.amount))).toBe(
-        toCents(summary.totals.spent) - toCents(summary.totals.cardCharges),
+      expect(sumCents(summary.byCategory, (g) => g.amountCents)).toBe(
+        summary.totals.spentCents - summary.totals.cardChargesCents,
       );
       // encargo não é parcela
-      expect(summary.installments).toEqual({ paid: 0, pending: 100, overdue: 0 });
+      expect(summary.installments).toEqual({ paidCents: 0, pendingCents: 10000, overdueCents: 0 });
     });
 
     it('paidInMonth: pagamentos de fatura com paidOn no mês (legado null fora) + à vista', () => {
@@ -260,9 +331,9 @@ describe('reports.calculator', () => {
         ],
         transactions: [tx({ totalAmount: '20.00' })],
       });
-      expect(summary.paidInMonth).toBe(120.01);
+      expect(summary.paidInMonthCents).toBe(12001);
       // pagamento não é gasto
-      expect(summary.totals.spent).toBe(20);
+      expect(summary.totals.spentCents).toBe(2000);
     });
 
     it('byPaymentMethod: só transações à vista, agrupadas em centavos, null = legado', () => {
@@ -279,27 +350,102 @@ describe('reports.calculator', () => {
         ],
       });
 
-      expect(summary.totals.upfront).toBe(104.8);
+      expect(summary.totals.upfrontCents).toBe(10480);
       expect(summary.byPaymentMethod).toEqual([
-        { paymentMethod: PaymentMethod.CASH, amount: 80 },
-        { paymentMethod: null, amount: 17 },
-        { paymentMethod: PaymentMethod.BOLETO, amount: 7.5 },
-        { paymentMethod: PaymentMethod.PIX, amount: 0.3 },
+        { paymentMethod: PaymentMethod.CASH, amountCents: 8000 },
+        { paymentMethod: null, amountCents: 1700 },
+        { paymentMethod: PaymentMethod.BOLETO, amountCents: 750 },
+        { paymentMethod: PaymentMethod.PIX, amountCents: 30 },
       ]);
-      expect(sumCents(summary.byPaymentMethod, (g) => toCents(g.amount))).toBe(
-        toCents(summary.totals.upfront),
+      expect(sumCents(summary.byPaymentMethod, (g) => g.amountCents)).toBe(
+        summary.totals.upfrontCents,
       );
     });
 
     it('mês sem movimento devolve zeros e listas vazias', () => {
       const summary = buildMonthlySummary({ ...base, receivablesPending: ['10.00', '5.50'] });
-      expect(summary.totals).toEqual({ spent: 0, cardInstallments: 0, cardCharges: 0, upfront: 0 });
-      expect(summary.installments).toEqual({ paid: 0, pending: 0, overdue: 0 });
-      expect(summary.paidInMonth).toBe(0);
+      expect(summary.totals).toEqual({
+        spentCents: 0,
+        cardInstallmentsCents: 0,
+        cardChargesCents: 0,
+        upfrontCents: 0,
+      });
+      expect(summary.installments).toEqual({ paidCents: 0, pendingCents: 0, overdueCents: 0 });
+      expect(summary.paidInMonthCents).toBe(0);
       expect(summary.byCategory).toEqual([]);
       expect(summary.byPaymentMethod).toEqual([]);
       expect(summary.byCard).toEqual([]);
-      expect(summary.receivablesPending).toBe(15.5);
+      expect(summary.receivablesPendingCents).toBe(1550);
+    });
+
+    it('invariantes em centavos exatos: spent, byCategory, byCard e byPaymentMethod fecham', () => {
+      // valores com representação binária ruim (0.29, 0.1 + 0.2, 1234567.89) em todos os baldes
+      const summary = buildMonthlySummary({
+        ...base,
+        installments: [
+          inst({ id: 'a', amount: '0.29', category: 'Casa' }),
+          inst({ id: 'b', amount: '1234567.89', category: null, cardId: 'card-2' }),
+          inst({ id: 'c', amount: '0.10', cardId: null, cardName: null, category: 'Casa' }),
+          inst({ id: 'd', amount: '33.33', category: 'Mercado' }),
+        ],
+        installmentStates: new Map([
+          ['a', state('paid', 0.29, 0)],
+          ['b', state('pending', 0.01, 1234567.88)],
+          ['d', state('overdue', 11.11, 22.22)],
+        ]),
+        charges: [
+          { cardId: 'card-1', cardName: 'Nubank', invoiceMonth: '2026-03', amount: '0.07' },
+          { cardId: 'card-9', cardName: 'Só encargo', invoiceMonth: '2026-03', amount: '12.34' },
+        ],
+        transactions: [
+          tx({ totalAmount: '0.10', paymentMethod: PaymentMethod.PIX, category: null }),
+          tx({ totalAmount: '0.20', paymentMethod: PaymentMethod.PIX }),
+          tx({ totalAmount: '0.29', paymentMethod: null, category: 'Casa' }),
+          tx({ totalAmount: '1234567.89', paymentMethod: PaymentMethod.CASH }),
+        ],
+        receivablesPending: ['0.29', '1234567.89'],
+      });
+      const { totals } = summary;
+
+      expect(totals).toEqual({
+        spentCents: 246918250,
+        cardInstallmentsCents: 123460161,
+        cardChargesCents: 1241,
+        upfrontCents: 123456848,
+      });
+      expect(totals.spentCents).toBe(
+        totals.cardInstallmentsCents + totals.cardChargesCents + totals.upfrontCents,
+      );
+      expect(sumCents(summary.byPaymentMethod, (g) => g.amountCents)).toBe(totals.upfrontCents);
+      expect(sumCents(summary.byCategory, (g) => g.amountCents)).toBe(
+        totals.spentCents - totals.cardChargesCents,
+      );
+      expect(sumCents(summary.byCard, (g) => g.amountCents)).toBe(
+        totals.cardInstallmentsCents + totals.cardChargesCents,
+      );
+      // parcelas por valor: coberto + não coberto = cardInstallments (órfã 'c' pendente gravada)
+      expect(summary.installments.paidCents + summary.installments.pendingCents).toBe(
+        totals.cardInstallmentsCents,
+      );
+      expect(summary.receivablesPendingCents).toBe(123456818);
+      expectCentsAreIntegers(summary);
+    });
+
+    it('sem campos em reais na resposta', () => {
+      const summary = buildMonthlySummary({
+        ...base,
+        installments: [inst({ id: 'a' })],
+        transactions: [tx({})],
+        receivablesPending: [],
+      });
+      expect(summary).not.toHaveProperty('paidInMonth');
+      expect(summary).not.toHaveProperty('receivablesPending');
+      expect(summary.totals).not.toHaveProperty('spent');
+      expect(summary.installments).not.toHaveProperty('paid');
+      expect(summary.byCategory[0]).not.toHaveProperty('amount');
+      expect(summary.byCard[0]).not.toHaveProperty('amount');
+      expect(summary.byPaymentMethod[0]).not.toHaveProperty('amount');
+      expect(summary.receivablesPendingCents).toBe(0);
     });
   });
 });

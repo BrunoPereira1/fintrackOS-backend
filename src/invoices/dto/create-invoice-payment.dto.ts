@@ -1,13 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsNumber, IsOptional, Matches, Max, Min } from 'class-validator';
-import { MAX_MONEY } from '../../common/money-limits';
+import { IsOptional } from 'class-validator';
+import { IsMoneyCents } from '../../common/validators/is-money-cents.decorator';
+import { IsIsoDate } from '../../common/validators/is-iso-date.decorator';
 
 export class CreateInvoicePaymentDto {
-  @ApiProperty({ example: 1250.9, minimum: 0.01, maximum: MAX_MONEY })
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
-  @Max(MAX_MONEY)
-  amount!: number;
+  @ApiProperty({ example: 125090, description: 'Valor pago em centavos (inteiro)' })
+  @IsMoneyCents()
+  amountCents!: number;
 
   /** Data de calendário do pagamento; padrão hoje, nunca depois de hoje (D7). */
   @ApiPropertyOptional({
@@ -15,9 +14,6 @@ export class CreateInvoicePaymentDto {
     description: 'Data de calendário (YYYY-MM-DD), ≤ hoje. Padrão: hoje',
   })
   @IsOptional()
-  @IsDateString({ strict: true })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
-    message: 'paidOn must be a calendar date in YYYY-MM-DD format',
-  })
+  @IsIsoDate()
   paidOn?: string;
 }

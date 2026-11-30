@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNumber, IsOptional, IsUUID, Max, Min } from 'class-validator';
-import { MAX_MONEY } from '../../common/money-limits';
+import { IsOptional, IsUUID } from 'class-validator';
+import { IsMoneyCents } from '../../common/validators/is-money-cents.decorator';
 
 export class CreateSplitDto {
   @ApiProperty({
@@ -10,11 +10,13 @@ export class CreateSplitDto {
   @IsUUID()
   contactId!: string;
 
-  @ApiProperty({ example: 75.5, minimum: 0.01, maximum: MAX_MONEY })
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0.01)
-  @Max(MAX_MONEY)
-  assignedAmount!: number;
+  @ApiProperty({
+    type: 'integer',
+    example: 7550,
+    description: 'Valor devido em centavos (inteiro)',
+  })
+  @IsMoneyCents()
+  assignedAmountCents!: number;
 
   @ApiProperty({ example: '6f1c1d2e-8b8a-4c1e-9b1a-1a2b3c4d5e6f' })
   @IsUUID()

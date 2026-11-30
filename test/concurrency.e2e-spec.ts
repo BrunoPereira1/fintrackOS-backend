@@ -28,6 +28,7 @@ import { CostSplit, SplitStatus } from '../src/splits/entities/cost-split.entity
 import { ContactsService } from '../src/contacts/contacts.service';
 import { User } from '../src/users/entities/user.entity';
 import { Plan } from '../src/users/enums/plan.enum';
+import { toCents } from '../src/common/money';
 
 /**
  * Invariantes sob requisições simultâneas, contra o Postgres real (trava FOR UPDATE na
@@ -48,7 +49,7 @@ describe('Concorrência (e2e, banco real)', () => {
   const pix = (totalAmount: number) =>
     transactions.create(user.id, Plan.PREMIUM, {
       description: 'Pix e2e',
-      totalAmount,
+      totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
       date: '2026-03-01',
       type: TransactionType.VARIABLE,
     });
@@ -98,7 +99,7 @@ describe('Concorrência (e2e, banco real)', () => {
     // 6 pedidos de R$ 30 ao mesmo tempo numa compra de R$ 100: só 3 cabem
     const results = await Promise.allSettled(
       Array.from({ length: 6 }, () =>
-        splits.create(user.id, { transactionId: tx.id, contactId, assignedAmount: 30 }),
+        splits.create(user.id, { transactionId: tx.id, contactId, assignedAmountCents: 3000 }),
       ),
     );
 
@@ -112,11 +113,11 @@ describe('Concorrência (e2e, banco real)', () => {
   it('reduzir o total ao mesmo tempo que se cria split mantém Σ splits ≤ total', async () => {
     for (let round = 0; round < 5; round++) {
       const tx = await pix(100);
-      await splits.create(user.id, { transactionId: tx.id, contactId, assignedAmount: 50 });
+      await splits.create(user.id, { transactionId: tx.id, contactId, assignedAmountCents: 5000 });
 
       await Promise.allSettled([
-        transactions.update(tx.id, user.id, { totalAmount: 60 }),
-        splits.create(user.id, { transactionId: tx.id, contactId, assignedAmount: 40 }),
+        transactions.update(tx.id, user.id, { totalAmountCents: 6000 }),
+        splits.create(user.id, { transactionId: tx.id, contactId, assignedAmountCents: 4000 }),
       ]);
 
       const [{ total_amount }] = await db.query(
@@ -132,7 +133,7 @@ describe('Concorrência (e2e, banco real)', () => {
     const split = await splits.create(user.id, {
       transactionId: tx.id,
       contactId,
-      assignedAmount: 20,
+      assignedAmountCents: 2000,
     });
 
     await expect(transactions.remove(tx.id, user.id)).rejects.toThrow(ConflictException);
@@ -151,7 +152,7 @@ describe('Concorrência (e2e, banco real)', () => {
       const split = await splits.create(user.id, {
         transactionId: tx.id,
         contactId,
-        assignedAmount: 20,
+        assignedAmountCents: 2000,
       });
       await splits.update(split.id, user.id, { status: SplitStatus.PAID });
 
@@ -190,7 +191,7 @@ describe('Concorrência (e2e, banco real)', () => {
     const buy = (cardId: string, totalAmount: number, date: string, installmentsCount?: number) =>
       transactions.create(user.id, Plan.PREMIUM, {
         description: 'Compra e2e',
-        totalAmount,
+        totalAmountCents: toCents(totalAmount), // helper em reais; o service recebe centavos (C3)
         date,
         type: TransactionType.VARIABLE,
         cardId,
@@ -280,8 +281,8 @@ describe('Concorrência (e2e, banco real)', () => {
 
       const [payment, recalc] = await inOrder(
         card.id,
-        () => cardInvoices.addPayment(card.id, user.id, '2026-03', { amount: 100 }),
-        () => transactions.update(tx.id, user.id, { totalAmount: 150 }),
+        () => cardInvoices.addPayment(card.id, user.id, '2026-03', { amountCents: 10000 }),
+        () => transactions.update(tx.id, user.id, { totalAmountCents: 15000 }),
       );
 
       expect(payment.status).toBe('fulfilled');
@@ -298,8 +299,8 @@ describe('Concorrência (e2e, banco real)', () => {
         const tx = await buy(card.id, 100, '2026-02-20');
 
         const [payment, recalc] = await Promise.allSettled([
-          cardInvoices.addPayment(card.id, user.id, '2026-03', { amount: 100 }),
-          transactions.update(tx.id, user.id, { totalAmount: 150 }),
+          cardInvoices.addPayment(card.id, user.id, '2026-03', { amountCents: 10000 }),
+          transactions.update(tx.id, user.id, { totalAmountCents: 15000 }),
         ]);
 
         expect(payment.status).toBe('fulfilled');
@@ -437,13 +438,13 @@ describe('Concorrência (e2e, banco real)', () => {
         const b = await buy(card.id, 200, '2026-03-13', 2);
 
         const results = await Promise.allSettled([
-          transactions.update(a.id, user.id, { totalAmount: 330 }),
+          transactions.update(a.id, user.id, { totalAmountCents: 33000 }),
           transactions.remove(a.id, user.id),
           transactions.update(a.id, user.id, { date: '2026-03-14' }),
-          splits.create(user.id, { transactionId: a.id, contactId, assignedAmount: 10 }),
-          transactions.update(b.id, user.id, { totalAmount: 210 }),
+          splits.create(user.id, { transactionId: a.id, contactId, assignedAmountCents: 1000 }),
+          transactions.update(b.id, user.id, { totalAmountCents: 21000 }),
           transactions.remove(b.id, user.id),
-          cardInvoices.addPayment(card.id, user.id, '2026-04', { amount: 50 }),
+          cardInvoices.addPayment(card.id, user.id, '2026-04', { amountCents: 5000 }),
           buy(card.id, 40, '2026-03-14'),
         ]);
         outcomes.push(

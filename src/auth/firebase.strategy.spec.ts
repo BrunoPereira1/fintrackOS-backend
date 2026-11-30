@@ -1,15 +1,12 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
-import * as admin from 'firebase-admin';
 import { FirebaseStrategy } from './firebase.strategy';
+import { FirebaseAdminService } from '../firebase/firebase-admin.service';
 import { TokenCacheService } from './token-cache.service';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
 import { Plan } from '../users/enums/plan.enum';
-
-jest.mock('firebase-admin', () => ({ auth: jest.fn() }));
-jest.mock('../config', () => ({ initializeFirebase: jest.fn() }));
 
 const TOKEN = 'id-token-abc';
 const UID = 'firebase-uid-1';
@@ -36,7 +33,6 @@ describe('FirebaseStrategy', () => {
       email: 'test@example.com',
       firebase: { sign_in_provider: 'password' },
     });
-    (admin.auth as unknown as jest.Mock).mockReturnValue({ verifyIdToken });
 
     tokenCache = {
       getByToken: jest.fn().mockResolvedValue(undefined),
@@ -53,6 +49,7 @@ describe('FirebaseStrategy', () => {
         FirebaseStrategy,
         { provide: TokenCacheService, useValue: tokenCache },
         { provide: UsersService, useValue: usersService },
+        { provide: FirebaseAdminService, useValue: { verifyIdToken } },
       ],
     }).compile();
 

@@ -62,7 +62,8 @@ describe('InvoiceEntriesService', () => {
 
   describe('addPayment', () => {
     it('grava o pagamento no cartão/mês com paidOn padrão = hoje, lendo o razão com o mesmo em', async () => {
-      const saved = await service.addPayment(em, CARD, '2026-03', { amount: 150.5 });
+      // centavos da API → reais na coluna decimal (fronteira, C3 do contrato v1)
+      const saved = await service.addPayment(em, CARD, '2026-03', { amountCents: 15050 });
 
       expect(ledgers.loadLedger).toHaveBeenCalledWith(USER_ID, CARD.id, em, TODAY);
       expect(paymentsRepo.save).toHaveBeenCalledWith({
@@ -76,22 +77,22 @@ describe('InvoiceEntriesService', () => {
     });
 
     it('aceita paidOn = hoje e no passado (sem limite inferior, D22)', async () => {
-      await service.addPayment(em, CARD, '2026-04', { amount: 10, paidOn: TODAY });
-      await service.addPayment(em, CARD, '2026-03', { amount: 10, paidOn: '2020-01-01' });
+      await service.addPayment(em, CARD, '2026-04', { amountCents: 1000, paidOn: TODAY });
+      await service.addPayment(em, CARD, '2026-03', { amountCents: 1000, paidOn: '2020-01-01' });
       expect(paymentsRepo.save).toHaveBeenCalledTimes(2);
     });
 
     it('D7: paidOn depois de hoje → 400, sem gravar', async () => {
       await expect(
-        service.addPayment(em, CARD, '2026-03', { amount: 10, paidOn: '2026-03-16' }),
+        service.addPayment(em, CARD, '2026-03', { amountCents: 1000, paidOn: '2026-03-16' }),
       ).rejects.toThrow(new BadRequestException(ErrorMessages.PAYMENT_DATE_IN_FUTURE));
       expect(paymentsRepo.save).not.toHaveBeenCalled();
     });
 
     it('D9: fatura fechada e fatura aberta atual aceitam; a seguinte → 422', async () => {
-      await service.addPayment(em, CARD, '2026-01', { amount: 10 });
-      await service.addPayment(em, CARD, '2026-04', { amount: 10 });
-      await expect(service.addPayment(em, CARD, '2026-05', { amount: 10 })).rejects.toThrow(
+      await service.addPayment(em, CARD, '2026-01', { amountCents: 1000 });
+      await service.addPayment(em, CARD, '2026-04', { amountCents: 1000 });
+      await expect(service.addPayment(em, CARD, '2026-05', { amountCents: 1000 })).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.INVOICE_NOT_ACCEPTING_ENTRIES),
       );
       expect(paymentsRepo.save).toHaveBeenCalledTimes(2);
@@ -99,7 +100,7 @@ describe('InvoiceEntriesService', () => {
 
     it('razão do cartão ausente (não deveria: cartão já verificado) → 404', async () => {
       ledgers.loadLedger.mockResolvedValue(undefined);
-      await expect(service.addPayment(em, CARD, '2026-03', { amount: 10 })).rejects.toThrow(
+      await expect(service.addPayment(em, CARD, '2026-03', { amountCents: 1000 })).rejects.toThrow(
         new NotFoundException(ErrorMessages.NOT_FOUND.CARD),
       );
     });
@@ -131,8 +132,8 @@ describe('InvoiceEntriesService', () => {
 
   describe('addCharge', () => {
     it('grava o encargo com descrição opcional (null se omitida)', async () => {
-      await service.addCharge(em, CARD, '2026-03', { amount: 12.34 });
-      await service.addCharge(em, CARD, '2026-04', { amount: 1, description: 'IOF' });
+      await service.addCharge(em, CARD, '2026-03', { amountCents: 1234 });
+      await service.addCharge(em, CARD, '2026-04', { amountCents: 100, description: 'IOF' });
       expect(chargesRepo.save).toHaveBeenNthCalledWith(1, {
         userId: USER_ID,
         cardId: CARD.id,
@@ -147,7 +148,7 @@ describe('InvoiceEntriesService', () => {
     });
 
     it('D9: mês além da fatura aberta atual → 422', async () => {
-      await expect(service.addCharge(em, CARD, '2026-05', { amount: 1 })).rejects.toThrow(
+      await expect(service.addCharge(em, CARD, '2026-05', { amountCents: 100 })).rejects.toThrow(
         new UnprocessableEntityException(ErrorMessages.INVOICE_NOT_ACCEPTING_ENTRIES),
       );
       expect(chargesRepo.save).not.toHaveBeenCalled();

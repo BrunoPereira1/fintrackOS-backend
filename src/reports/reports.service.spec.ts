@@ -156,8 +156,8 @@ describe('ReportsService', () => {
       });
       expect(chargesQb.where).toHaveBeenCalledWith('ch.user_id = :userId', { userId: USER_ID });
       expect(res.items[0]).toMatchObject({ description: 'Mercado', status: 'overdue' });
-      expect(res.charges[0]).toMatchObject({ description: 'IOF', remainingAmount: 2 });
-      expect(res.amountDue).toBe(52);
+      expect(res.charges[0]).toMatchObject({ description: 'IOF', remainingAmountCents: 200 });
+      expect(res.amountDueCents).toBe(5200);
     });
   });
 
@@ -214,8 +214,8 @@ describe('ReportsService', () => {
       const res = await service.getMonthlySummary(USER_ID, Plan.BASIC, '2026-03');
       expect(ledgers.loadLedgers).toHaveBeenCalledWith(USER_ID, { em, today: '2026-03-20' });
       expect(clock.today).toHaveBeenCalledTimes(1); // um único "hoje" por requisição
-      expect(res.installments).toEqual({ paid: 40, pending: 70, overdue: 70 });
-      expect(res.paidInMonth).toBe(30);
+      expect(res.installments).toEqual({ paidCents: 4000, pendingCents: 7000, overdueCents: 7000 });
+      expect(res.paidInMonthCents).toBe(3000);
     });
 
     it('encargos do mês viram cardCharges com o nome do cartão (consulta filtrada por usuário)', async () => {
@@ -241,8 +241,8 @@ describe('ReportsService', () => {
       const res = await service.getMonthlySummary(USER_ID, Plan.BASIC, '2026-03');
 
       expect(namesQb.where).toHaveBeenCalledWith('c.user_id = :userId', { userId: USER_ID });
-      expect(res.totals).toMatchObject({ spent: 7.5, cardCharges: 7.5 });
-      expect(res.byCard).toEqual([{ cardId: CARD_ID, cardName: 'Nubank', amount: 7.5 }]);
+      expect(res.totals).toMatchObject({ spentCents: 750, cardChargesCents: 750 });
+      expect(res.byCard).toEqual([{ cardId: CARD_ID, cardName: 'Nubank', amountCents: 750 }]);
     });
 
     it('transações à vista trazem a forma de pagamento e alimentam byPaymentMethod', async () => {
@@ -257,10 +257,10 @@ describe('ReportsService', () => {
       const res = await service.getMonthlySummary(USER_ID, Plan.BASIC, '2026-03');
 
       expect(upfrontQb.addSelect).toHaveBeenCalledWith('t.payment_method', 'paymentMethod');
-      expect(res.totals.upfront).toBe(40);
+      expect(res.totals.upfrontCents).toBe(4000);
       expect(res.byPaymentMethod).toEqual([
-        { paymentMethod: 'cash', amount: 30 },
-        { paymentMethod: null, amount: 10 },
+        { paymentMethod: 'cash', amountCents: 3000 },
+        { paymentMethod: null, amountCents: 1000 },
       ]);
     });
 
@@ -280,7 +280,7 @@ describe('ReportsService', () => {
       '%s: receivablesPending null sem rodar a query de splits',
       async (plan) => {
         const res = await service.getMonthlySummary(USER_ID, plan, '2026-03');
-        expect(res.receivablesPending).toBeNull();
+        expect(res.receivablesPendingCents).toBeNull();
         // só parcelas e transações sem parcelas
         expect(em.createQueryBuilder).toHaveBeenCalledTimes(2);
         const froms = em.createQueryBuilder.mock.results.map(
@@ -297,7 +297,7 @@ describe('ReportsService', () => {
         .mockReturnValueOnce(mockQueryBuilder([{ amount: '10.10' }, { amount: '0.20' }]));
 
       const res = await service.getMonthlySummary(USER_ID, Plan.PREMIUM, '2026-03');
-      expect(res.receivablesPending).toBe(10.3);
+      expect(res.receivablesPendingCents).toBe(1030);
       expect(em.createQueryBuilder).toHaveBeenCalledTimes(3);
     });
   });
@@ -314,7 +314,7 @@ describe('ReportsService', () => {
         contactId: CONTACT_ID,
       });
       // contato alheio/inexistente: nenhuma linha → resultado vazio
-      expect(res).toEqual({ totals: { pending: 0, paid: 0 }, contacts: [] });
+      expect(res).toEqual({ totals: { pendingCents: 0, paidCents: 0 }, contacts: [] });
     });
 
     it('carrega o razão só dos cartões das parcelas envolvidas', async () => {

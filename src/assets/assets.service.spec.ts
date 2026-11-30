@@ -22,10 +22,15 @@ const mockAsset = (): Asset =>
 
 describe('AssetsService', () => {
   let service: AssetsService;
-  let repo: { create: jest.Mock; save: jest.Mock; find: jest.Mock; findOne: jest.Mock };
+  let repo: {
+    create: jest.Mock;
+    save: jest.Mock;
+    findAndCount: jest.Mock;
+    findOne: jest.Mock;
+  };
 
   beforeEach(async () => {
-    repo = { create: jest.fn(), save: jest.fn(), find: jest.fn(), findOne: jest.fn() };
+    repo = { create: jest.fn(), save: jest.fn(), findAndCount: jest.fn(), findOne: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [AssetsService, { provide: getRepositoryToken(Asset), useValue: repo }],
@@ -50,6 +55,20 @@ describe('AssetsService', () => {
 
       expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: USER_ID }));
       expect(result).toBe(asset);
+    });
+  });
+
+  describe('findAllByUser', () => {
+    it('pagina só os ativos do usuário e devolve o envelope', async () => {
+      const asset = mockAsset();
+      repo.findAndCount.mockResolvedValue([[asset], 41]);
+
+      const result = await service.findAllByUser(USER_ID, { page: 3, limit: 20 });
+
+      expect(repo.findAndCount).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: USER_ID }, skip: 40, take: 20 }),
+      );
+      expect(result).toEqual({ data: [asset], total: 41, page: 3, limit: 20 });
     });
   });
 

@@ -1,4 +1,4 @@
-import { Controller, ExecutionContext, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, ExecutionContext, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ThrottlerException, ThrottlerStorage } from '@nestjs/throttler';
 import type Redis from 'ioredis';
@@ -6,6 +6,7 @@ import {
   AppThrottlerGuard,
   ThrottlerStorageRedis,
   ThrottlerStorageUnavailableError,
+  FailClosedThrottle,
   createRedisClientForThrottler,
   isFailClosedRoute,
 } from './throttler.config';
@@ -18,6 +19,14 @@ class FakeAuthController {
 
 @Controller('cards')
 class FakeCardsController {
+  list() {}
+}
+
+@Controller('users')
+class FakeUsersController {
+  @FailClosedThrottle()
+  deleteMe() {}
+
   list() {}
 }
 
@@ -43,6 +52,15 @@ describe('ThrottlerStorageRedis', () => {
     );
   });
 
+  it('a mensagem do ThrottlerStorageUnavailableError leva só o errorTag da causa (sem err.message)', () => {
+    const cause = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:6379'), {
+      code: 'ECONNREFUSED',
+    });
+    const err = new ThrottlerStorageUnavailableError(cause);
+    expect(err.message).toBe('Throttler storage unavailable: ECONNREFUSED');
+    expect(err.message).not.toContain('10.0.0.5');
+  });
+
   it('conta hits normalmente com Redis disponível', async () => {
     const redis = {
       exists: jest.fn().mockResolvedValue(0),
@@ -63,10 +81,67 @@ describe('ThrottlerStorageRedis', () => {
   });
 });
 
+describe('ThrottlerStorageRedis.onApplicationShutdown (F15)', () => {
+  beforeEach(() => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('fecha o cliente ioredis com quit()', async () => {
+    const redis = {
+      status: 'ready',
+      quit: jest.fn().mockResolvedValue('OK'),
+      disconnect: jest.fn(),
+    };
+    await new ThrottlerStorageRedis(redis as unknown as Redis).onApplicationShutdown();
+    expect(redis.quit).toHaveBeenCalledTimes(1);
+    expect(redis.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('quit() falha (Redis fora) → disconnect() e log só com errorTag, sem lançar', async () => {
+    const redis = {
+      status: 'reconnecting',
+      quit: jest
+        .fn()
+        .mockRejectedValue(
+          Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:6379'), { code: 'ECONNREFUSED' }),
+        ),
+      disconnect: jest.fn(),
+    };
+    await expect(
+      new ThrottlerStorageRedis(redis as unknown as Redis).onApplicationShutdown(),
+    ).resolves.toBeUndefined();
+    expect(redis.disconnect).toHaveBeenCalledTimes(1);
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(expect.stringContaining('ECONNREFUSED'));
+    expect(JSON.stringify((Logger.prototype.warn as jest.Mock).mock.calls)).not.toContain(
+      '10.0.0.5',
+    );
+  });
+
+  it('cliente lazy que nunca conectou (status wait) → disconnect() direto, sem quit()', async () => {
+    const redis = { status: 'wait', quit: jest.fn(), disconnect: jest.fn() };
+    await new ThrottlerStorageRedis(redis as unknown as Redis).onApplicationShutdown();
+    expect(redis.quit).not.toHaveBeenCalled();
+    expect(redis.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('cliente já encerrado (status end) → nada a fazer', async () => {
+    const redis = { status: 'end', quit: jest.fn(), disconnect: jest.fn() };
+    await new ThrottlerStorageRedis(redis as unknown as Redis).onApplicationShutdown();
+    expect(redis.quit).not.toHaveBeenCalled();
+    expect(redis.disconnect).not.toHaveBeenCalled();
+  });
+});
+
 describe('isFailClosedRoute', () => {
   it('identifica controllers de /auth', () => {
     expect(isFailClosedRoute(contextFor(FakeAuthController, 'login'))).toBe(true);
     expect(isFailClosedRoute(contextFor(FakeCardsController, 'list'))).toBe(false);
+  });
+
+  it('identifica handler com @FailClosedThrottle() num controller fora da lista', () => {
+    expect(isFailClosedRoute(contextFor(FakeUsersController, 'deleteMe'))).toBe(true);
+    expect(isFailClosedRoute(contextFor(FakeUsersController, 'list'))).toBe(false);
   });
 });
 
@@ -139,6 +214,22 @@ describe('createRedisClientForThrottler', () => {
       expect(client.listenerCount('error')).toBeGreaterThan(0);
     } finally {
       client.disconnect();
+    }
+  });
+
+  it('listener de error loga só o errorTag (sem host/porta da mensagem)', () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const client = createRedisClientForThrottler(() => undefined);
+    try {
+      client.emit(
+        'error',
+        Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:6379'), { code: 'ECONNREFUSED' }),
+      );
+      expect(warn).toHaveBeenCalledWith('Redis unavailable for throttler: ECONNREFUSED');
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('10.0.0.5');
+    } finally {
+      client.disconnect();
+      warn.mockRestore();
     }
   });
 });

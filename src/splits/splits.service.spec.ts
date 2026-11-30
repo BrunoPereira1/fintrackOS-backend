@@ -70,8 +70,11 @@ describe('SplitsService', () => {
       where: jest.fn().mockReturnThis(),
       andWhere: jest.fn().mockReturnThis(),
       orderBy: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      take: jest.fn().mockReturnThis(),
       getOne: jest.fn(),
       getMany: jest.fn(),
+      getManyAndCount: jest.fn(),
     };
 
     repo = {
@@ -135,7 +138,7 @@ describe('SplitsService', () => {
 
       await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 50,
+        assignedAmountCents: 5000,
         transactionId: TX_ID,
       });
 
@@ -149,7 +152,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 50.01,
+          assignedAmountCents: 5001,
           transactionId: TX_ID,
         }),
       ).rejects.toThrow(new UnprocessableEntityException(ErrorMessages.SPLITS_EXCEED_TOTAL));
@@ -162,7 +165,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 20.01,
+          assignedAmountCents: 2001,
           transactionId: TX_ID,
           itemId: ITEM_ID,
         }),
@@ -174,17 +177,26 @@ describe('SplitsService', () => {
 
       await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 20,
+        assignedAmountCents: 2000,
         transactionId: TX_ID,
         itemId: ITEM_ID,
       });
       expect(repo.save).toHaveBeenCalled();
     });
 
+    it('grava o valor em reais exato a partir dos centavos da API (C3)', async () => {
+      await service.create(USER_ID, {
+        contactId: CONTACT_ID,
+        assignedAmountCents: 1234,
+        transactionId: TX_ID,
+      });
+      expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ assignedAmount: 12.34 }));
+    });
+
     it('compra inteira para outra pessoa (split = total) é permitida', async () => {
       await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 200,
+        assignedAmountCents: 20000,
         transactionId: TX_ID,
       });
       expect(repo.save).toHaveBeenCalled();
@@ -200,7 +212,7 @@ describe('SplitsService', () => {
 
       const result = await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 50,
+        assignedAmountCents: 5000,
         transactionId: TX_ID,
       });
 
@@ -217,7 +229,7 @@ describe('SplitsService', () => {
 
       const result = await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 50,
+        assignedAmountCents: 5000,
         transactionId: TX_ID,
         itemId: ITEM_ID,
       });
@@ -232,7 +244,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 50,
+          assignedAmountCents: 5000,
           transactionId: TX_ID,
           itemId: 'item-de-outra-transacao',
         }),
@@ -248,7 +260,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 50,
+          assignedAmountCents: 5000,
           transactionId: TX_ID,
           itemId: ITEM_ID,
         }),
@@ -267,7 +279,7 @@ describe('SplitsService', () => {
     it('valida o contato contra o usuário e grava contactId, devolvendo a relação contact', async () => {
       const result = await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 50,
+        assignedAmountCents: 5000,
         transactionId: TX_ID,
       });
 
@@ -290,7 +302,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 50,
+          assignedAmountCents: 5000,
           transactionId: TX_ID,
         }),
       ).rejects.toThrow(new BadRequestException(ErrorMessages.SPLIT_INVALID_CONTACT));
@@ -304,7 +316,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 50,
+          assignedAmountCents: 5000,
           transactionId: TX_ID,
         }),
       ).rejects.toBe(boom);
@@ -314,7 +326,7 @@ describe('SplitsService', () => {
     it('D30: posse da transação do body vira 400 genérico (onNotOwned no runLocked)', async () => {
       await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 50,
+        assignedAmountCents: 5000,
         transactionId: TX_ID,
       });
 
@@ -336,7 +348,7 @@ describe('SplitsService', () => {
         await expect(
           service.create(USER_ID, {
             contactId: CONTACT_ID,
-            assignedAmount: 50,
+            assignedAmountCents: 5000,
             transactionId: TX_ID,
           }),
         ).rejects.toThrow(new BadRequestException(ErrorMessages.SPLIT_INVALID_TRANSACTION));
@@ -368,15 +380,27 @@ describe('SplitsService', () => {
 
     it('findAllByTransaction carrega o contato e ordena pelo nome dele', async () => {
       const qb = repo.createQueryBuilder();
-      qb.getMany.mockResolvedValue([]);
+      qb.getManyAndCount.mockResolvedValue([[], 0]);
 
-      await service.findAllByTransaction(TX_ID, USER_ID);
+      await service.findAllByTransaction(TX_ID, USER_ID, { page: 1, limit: 20 });
 
       expect(qb.innerJoinAndSelect).toHaveBeenCalledWith('s.contact', 'c', 'c.user_id = :userId', {
         userId: USER_ID,
       });
       expect(qb.andWhere).toHaveBeenCalledWith('t.user_id = :userId', { userId: USER_ID });
       expect(qb.orderBy).toHaveBeenCalledWith('c.name', 'ASC');
+    });
+
+    it('findAllByTransaction pagina (skip/take) e devolve { data, total, page, limit }', async () => {
+      const qb = repo.createQueryBuilder();
+      const split = { ...mockSplit(), contact: mockContact() };
+      qb.getManyAndCount.mockResolvedValue([[split], 7]);
+
+      const res = await service.findAllByTransaction(TX_ID, USER_ID, { page: 3, limit: 2 });
+
+      expect(qb.skip).toHaveBeenCalledWith(4);
+      expect(qb.take).toHaveBeenCalledWith(2);
+      expect(res).toEqual({ data: [split], total: 7, page: 3, limit: 2 });
     });
   });
 
@@ -388,7 +412,7 @@ describe('SplitsService', () => {
 
       await service.create(USER_ID, {
         contactId: CONTACT_ID,
-        assignedAmount: 10,
+        assignedAmountCents: 1000,
         transactionId: TX_ID,
       });
 
@@ -414,7 +438,7 @@ describe('SplitsService', () => {
       await expect(
         service.create(USER_ID, {
           contactId: CONTACT_ID,
-          assignedAmount: 10,
+          assignedAmountCents: 1000,
           transactionId: TX_ID,
         }),
       ).rejects.toThrow(new BadRequestException(ErrorMessages.SPLIT_INVALID_CONTACT));
