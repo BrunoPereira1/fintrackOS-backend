@@ -412,13 +412,18 @@ describe('Concorrência (e2e, banco real)', () => {
         try {
           const attempt = buy(victimCard.id, 10, '2026-03-20');
           attempt.catch(() => undefined);
+          // o timer é cancelado no fim: pendurado, segura o worker do Jest e gera o aviso de
+          // "worker failed to exit gracefully" na rodada paralela
+          let timer: NodeJS.Timeout | undefined;
           const outcome = await Promise.race([
             attempt.then(
               () => 'fulfilled',
               (err: unknown) => err,
             ),
-            new Promise((r) => setTimeout(() => r('blocked'), 1500)),
-          ]);
+            new Promise((r) => {
+              timer = setTimeout(() => r('blocked'), 1500);
+            }),
+          ]).finally(() => clearTimeout(timer));
           // trava só por id: ficaria esperando a vítima soltar a linha (canal de tempo)
           expect(outcome).toEqual(new BadRequestException(ErrorMessages.TRANSACTION_INVALID_CARD));
           expect(await waitersOf(lock.pid)).toBe(0);

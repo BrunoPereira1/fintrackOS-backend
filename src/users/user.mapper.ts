@@ -6,7 +6,8 @@ export class UserMapper {
     return {
       id: user.id,
       email: user.email,
-      // A coluna é anulável (legado/linha criada fora do findOrCreate); o contrato é string ("")
+      // A coluna é NOT NULL DEFAULT '', mas um perfil em cache (Redis, TTL 10 min) gravado antes da
+      // migration ainda pode trazer null: defesa barata, o contrato é sempre string ("")
       displayName: user.displayName ?? '',
       plan: user.plan,
       preferredLanguage: user.preferredLanguage,

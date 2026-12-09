@@ -2,7 +2,7 @@
         db-setup db-seed db-reset seed \
         migration-generate migration-run migration-revert migration-show migration-check \
         validate-env validate-setup \
-        logs build test lint queue
+        logs build test lint queue openapi-breaking
 
 ## Configuração inicial para novos desenvolvedores
 setup:
@@ -95,6 +95,10 @@ test-e2e:
 ## Lint e formatação
 lint:
 	npm run lint
+
+## Checa quebra de contrato do OpenAPI contra origin/main (C13; oasdiff em Docker, sem rede)
+openapi-breaking:
+	npm run openapi:breaking
 
 ## Abre o dashboard de filas (Bull Board) na porta 3002
 queue:

@@ -99,7 +99,7 @@ describe('Contrato OpenAPI (e2e, banco real)', () => {
     restoreEnv('THROTTLE_SHORT_LIMIT', previous[0]);
     restoreEnv('THROTTLE_MEDIUM_LIMIT', previous[1]);
 
-    // displayName fica NULL de propósito (coluna anulável): o contrato exige string
+    // sem displayName de propósito: o DEFAULT '' da coluna preenche (o contrato exige string)
     const seed = (plan: Plan) =>
       db.getRepository(User).save({
         firebaseUid: `contract-${randomUUID()}`,
@@ -168,6 +168,11 @@ describe('Contrato OpenAPI (e2e, banco real)', () => {
 
     it('PATCH /v1/users/me com campo extra → 400 VALIDATION_FAILED', () =>
       expectContract('patch', '/v1/users/me', '/v1/users/me', 400, { userId: 'x' }));
+
+    it('linha criada sem displayName recebe "" do DEFAULT da coluna (NOT NULL)', async () => {
+      const row = await db.getRepository(User).findOneByOrFail({ id: basicUser.id });
+      expect(row.displayName).toBe('');
+    });
   });
 
   describe('cards', () => {

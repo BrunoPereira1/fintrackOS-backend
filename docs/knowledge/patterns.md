@@ -29,6 +29,7 @@ Para criar um módulo novo, use a skill `/new-module`.
 - Tabela com `user_id` que referencia recurso de usuário (ex.: cartão): FK **composta** `(ref_id, user_id) → <tabela>(id, user_id)` — na entity, `@JoinColumn([{ name: 'card_id', referencedColumnName: 'id', foreignKeyConstraintName: 'FK_<tabela>_card' }, { name: 'user_id', referencedColumnName: 'userId' }])` (o TypeORM lê o nome só da 1ª coluna) e a tabela-alvo com `@Unique('UQ_<alvo>_id_user', ['id', 'userId'])`. Como `user_id` é compartilhada pelas relações `user` e `card`, grave **só as colunas escalares** (`cardId`/`userId`) ou SQL parametrizado — nunca atribua os objetos `card:`/`user:` num `save`.
 - ⚠️ O TypeORM compara FK **só pelo nome**: mudar as colunas de uma FK mantendo o nome não gera diff — `migration:generate` diz "No changes" e `migration:check` passa **sem** a migration. Escreva-a à mão (`migration:create`), confira `pg_get_constraintdef` no Postgres e cubra com e2e que viole a constraint.
 - Mudou a entity? Gere migration com `/create-migration` e rode `npm run migration:check`.
+- Migration que altera tabela quente (`users`, `transactions`, `credit_cards`) começa com `SET LOCAL lock_timeout = '5s'` em `up()` e `down()`; coluna que vira `NOT NULL` leva backfill à mão (`SET DEFAULT` → `UPDATE ... WHERE col IS NULL` → `SET NOT NULL`; o `migration:generate` não gera o `UPDATE`). Regras e limites em architecture.md › Dados; exemplo: `1796776404016-MakeUserDisplayNameNotNull.ts`.
 
 ## DTOs
 
@@ -38,6 +39,7 @@ Para criar um módulo novo, use a skill `/new-module`.
 - Datas de entrada: `@IsIsoDate()` (`src/common/validators/is-iso-date.decorator.ts`: `YYYY-MM-DD` estrito, mensagem `'$property must be in YYYY-MM-DD format'`, `format: date` no Swagger; `@ApiProperty` acima dele); **não** converta com `new Date(str)` (veja Datas). Mês: `@Matches(/^\d{4}-(0[1-9]|1[0-2])$/)`.
 - Enum: `@ApiProperty({ enum: X, enumName: 'X' })` + `@IsEnum(X)`. `enumName` vira `$ref` e o Swagger **descarta a `description`** da propriedade: regra sobre valores do enum (status derivado, `null` = legado) vai numa constante exportada do DTO e entra na `description` do `@ApiOperation` das rotas que devolvem o campo (ex.: `LEDGER_INSTALLMENT_STATUS_RULE`, `INVOICE_STATUS_RULE`), com teste no spec do controller.
 - Update: `PartialType(OmitType(Create, [campos imutáveis]), { skipNullProperties: false })`. Com `skipNullProperties: false`, só `undefined` é "não enviado": `null` explícito passa pela validação e vira **400** (sem isso, `null` pula os validadores e estoura como 500 no NOT NULL do banco ou na conversão de centavos). Exceções registradas (coluna anulável em que `null` **limpa** o campo, com teste): `email`/`phone` de `UpdateContactDto` (usa `PartialType` padrão e redeclara o `name`, NOT NULL, com `@ValidateIf` para `null` → 400; `email`/`phone` são redeclarados com os mesmos validadores e `@ApiPropertyOptional({ type: String, nullable: true })` para o Swagger dizer que `null` é aceito) e `category` de `UpdateTransactionDto` (omitida do `PartialType` e redeclarada com `@IsOptional`, `nullable: true`). Campo que precisa rejeitar `null` mesmo herdando `@IsOptional` (ex.: `paymentMethod`) é redeclarado com `@ValidateIf((_, v) => v !== undefined)`.
+- Também em DTO de criação: campo opcional cuja coluna é `NOT NULL` (ex.: `displayName` do `RegisterDto`, C20) usa `@ValidateIf((_, v) => v !== undefined)` em vez de `@IsOptional` — omitido = valor padrão, `null` explícito = 400 `VALIDATION_FAILED`.
 - **Nunca** aceite `userId`, `plan`, `role`, `firebaseUid` em DTO de entrada.
 - Query DTO de listagem estende `PaginationDto` (`page`, `limit` ≤ 100).
 
@@ -110,7 +112,7 @@ Para criar um módulo novo, use a skill `/new-module`.
 - `@CurrentUser() user: User`, passando `user.id` (e `user.plan` quando necessário); `@Param('id', ParseUUIDPipe)`.
 - Resposta tipada (`*ResponseDto`, **sempre** via mapper) e decorators `@ApiOperation({ summary })` + `@ApiOkResponse`/`@ApiCreatedResponse`/`@ApiNoContentResponse({ description })`/`@ApiPaginatedResponse(XResponseDto)` (listas paginadas). Cada status de erro possível com `@Api*Response({ type: ApiErrorResponseDto, description: '<CODE>: quando' })`; 401 e 503 `AUTH_PROVIDER_UNAVAILABLE` na classe (`@ApiUnauthorizedResponse` + `@ApiServiceUnavailableResponse({ type: ApiErrorResponseDto, description: AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION })`). Detalhes em `api-contract.md` §8.
 - Rotas sobem em `/v1` automaticamente (`configureApp`); não escreva `v1` no `@Controller`. Só `health` declara `version: VERSION_NEUTRAL`.
-- Mudou rota/DTO/decorator → `npm run openapi:export` e inclua o `openapi.json` no diff (o CI falha se divergir).
+- Mudou rota/DTO/decorator → `npm run openapi:export` e inclua o `openapi.json` no diff (o CI falha se divergir); depois `npm run openapi:breaking` (quebra de contrato contra `origin/main`, C13 — `api-contract.md` §10; o job `contract-breaking` do CI repete).
 - `DELETE` → `@HttpCode(HttpStatus.NO_CONTENT)`.
 - Rota cujo status depende do resultado (ex.: `DELETE /users/me` → 204 concluída / 202 em andamento): `@Res({ passthrough: true }) res` + `res.status(...)`, e **cada** status declarado com seu `@Api*Response`.
 - Rota que não pode rodar sem rate limit (ação destrutiva/sensível fora de `/auth`): `@FailClosedThrottle()` (Redis fora → 503).
@@ -135,6 +137,8 @@ Para criar um módulo novo, use a skill `/new-module`.
 - Escrita multi-tabela ou query complexa (agregações, joins): **e2e contra o Postgres real** em `test/*.e2e-spec.ts`, criando o próprio usuário e limpando no final (padrão em `test/transactions-installments.e2e-spec.ts`).
 - Rota nova ou resposta alterada: acrescente chamadas (sucesso + erro) em `test/contract.e2e-spec.ts`, validadas com `expectResponseToMatchSpec` contra o `openapi.json` (api-contract.md §8).
 - TDD: escreva o teste que falha antes da implementação.
+- Teste de script shell: `test/<nome>.test.sh`, rodado por `npm run <nome>:test`; fixtures que não são Jest ficam em `test/fixtures/<ferramenta>/` (ex.: specs OpenAPI do `openapi-breaking`).
+- Timer em teste (`setTimeout` em `Promise.race`, espera com prazo) é sempre cancelado no fim (`.finally(() => clearTimeout(t))`): timer pendurado segura o worker do Jest e gera "worker process has failed to exit gracefully".
 
 ## Antes de concluir
 

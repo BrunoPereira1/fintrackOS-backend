@@ -47,7 +47,7 @@ describe('UpdateProfileDto', () => {
 });
 
 describe('UserMapper', () => {
-  it('display_name NULL no banco (coluna anulável) sai como "" — o contrato documenta string', () => {
+  it('displayName null (perfil em cache de antes da migration NOT NULL) sai como "" — o contrato documenta string', () => {
     expect(UserMapper.toDto(user({ displayName: null })).displayName).toBe('');
     expect(UserMapper.toDto(user()).displayName).toBe('Test User');
   });

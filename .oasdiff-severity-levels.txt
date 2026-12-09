@@ -1,0 +1,16 @@
+api-operation-id-removed ERR
+api-path-removed-with-deprecation ERR
+api-removed-with-deprecation ERR
+api-schema-removed ERR
+request-parameter-default-value-changed ERR
+request-parameter-default-value-removed ERR
+request-parameter-pattern-changed ERR
+request-parameter-removed ERR
+request-parameter-removed-with-deprecation ERR
+request-property-pattern-changed ERR
+request-property-removed ERR
+request-property-removed-with-deprecation ERR
+response-non-success-status-removed ERR
+response-optional-property-removed ERR
+response-property-enum-value-removed ERR
+response-required-property-removed-with-deprecation ERR

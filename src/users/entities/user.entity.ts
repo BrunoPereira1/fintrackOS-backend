@@ -28,7 +28,8 @@ export class User {
   @Column()
   email!: string;
 
-  @Column({ name: 'display_name', nullable: true })
+  // NOT NULL DEFAULT '': "" até o titular informar (o contrato é sempre string)
+  @Column({ name: 'display_name', default: '' })
   displayName!: string;
 
   @Column({ type: 'enum', enum: Plan, default: Plan.BASIC })

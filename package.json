@@ -27,6 +27,8 @@
     "migration:show": "typeorm-ts-node-commonjs migration:show -d src/database/data-source.ts",
     "typecheck": "tsc --noEmit",
     "openapi:export": "ts-node scripts/export-openapi.ts",
+    "openapi:breaking": "bash scripts/openapi-breaking.sh",
+    "openapi:breaking:test": "bash test/openapi-breaking.test.sh",
     "lint:check": "eslint \"{src,test}/**/*.ts\"",
     "migration:check": "typeorm-ts-node-commonjs migration:generate src/database/migrations/_drift_check --check -d src/database/data-source.ts"
   },

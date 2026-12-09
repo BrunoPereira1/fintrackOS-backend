@@ -16,6 +16,8 @@ npm run test:e2e        # e2e (test/**/*.e2e-spec.ts) — precisa de `make up`
 make migration-generate name=NomeDaMigration
 make migration-run | migration-revert | migration-show
 npm run migration:check # falha se entities divergirem do schema (roda no CI)
+npm run openapi:breaking # quebra de contrato (C13) vs origin/main via oasdiff em Docker (roda no CI)
+npm run openapi:breaking:test # fixtures do script de quebra (Docker; roda no CI)
 ```
 Antes de dizer que algo está pronto: `npm run lint:check && npm run typecheck && npm test`.
 

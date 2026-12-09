@@ -5,17 +5,26 @@ on:
     branches: [main]
   pull_request:
 
+# Token só de leitura em todos os jobs (nenhum escreve no repositório).
+permissions:
+  contents: read
+
+# Cancela execução anterior só em PR (commit novo na branch). Push na main nunca é cancelado:
+# cada push precisa do seu alerta de quebra de contrato (job contract-breaking).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Actions fixadas por SHA de commit (supply chain); a versão fica no comentário. Atualização
+# manual: `git ls-remote --tags https://github.com/actions/<action>.git 'refs/tags/vX.Y.Z*'` (se
+# houver linha `^{}`, a tag é anotada e o SHA do commit é o dessa linha).
 jobs:
   quality:
     name: Lint, typecheck, testes unitários e build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
           cache: npm
@@ -24,6 +33,37 @@ jobs:
       - run: npm run typecheck
       - run: npm test -- --ci
       - run: npm run build
+
+  contract-breaking:
+    name: Quebra de contrato OpenAPI (oasdiff, C13)
+    # Só git + Docker (já no runner): sem Node nem serviços. Compara o openapi.json commitado; o
+    # job e2e garante que ele bate com o código. Imagem fixada por digest em
+    # scripts/openapi-breaking.sh, rodando sem rede (nada sai para oasdiff.com). Precisa ser
+    # marcado como required check na proteção da main (configuração do GitHub, feita pelo dono).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # PR: HEAD é o merge commit e HEAD^1 a ponta da base. Push: o before é buscado abaixo.
+          fetch-depth: 2
+      - name: Teste do script (fixtures)
+        run: bash test/openapi-breaking.test.sh
+      - name: oasdiff breaking (PR — base = HEAD^1 do merge commit)
+        if: github.event_name == 'pull_request'
+        run: bash scripts/openapi-breaking.sh --ci --base-ref HEAD^1
+      - name: oasdiff breaking (push na main — base = before; alerta, a main fica vermelha)
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Best effort: busca o before (2 tentativas, 5 s entre elas). Se não vier (push novo =
+          # 000…, force-push, falha de rede), o script emite ::warning:: e passa.
+          if ! printf '%s' "$BEFORE" | grep -Eq '^0+$'; then
+            git fetch --no-tags --depth=1 origin "$BEFORE" ||
+              { sleep 5 && git fetch --no-tags --depth=1 origin "$BEFORE"; } || true
+          fi
+          bash scripts/openapi-breaking.sh --ci --base-ref "$BEFORE" --allow-missing-base-ref
 
   e2e:
     name: Migrations e testes e2e
@@ -55,8 +95,8 @@ jobs:
       REDIS_HOST: localhost
       REDIS_PORT: 6379
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 20
           cache: npm

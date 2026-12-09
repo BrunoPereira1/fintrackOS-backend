@@ -266,3 +266,19 @@ describe('limites de tamanho nos DTOs', () => {
     });
   });
 });
+
+describe('RegisterDto: null explícito (C20)', () => {
+  it('displayName omitido passa; null explícito falha (como no PATCH /users/me)', async () => {
+    const base = {
+      email: 'bruno@exemplo.com',
+      password: 'senha-forte',
+      documentType: DocumentType.CPF,
+      document: '529.982.247-25',
+    };
+    expect(await failedProps(RegisterDto, base)).toEqual([]);
+    expect(await failedProps(RegisterDto, { ...base, displayName: 'Bruno' })).toEqual([]);
+    expect(await failedProps(RegisterDto, { ...base, displayName: null })).toContain(
+      'displayName:isString',
+    );
+  });
+});

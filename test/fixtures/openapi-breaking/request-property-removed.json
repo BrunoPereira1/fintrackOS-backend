@@ -1,0 +1,82 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Fixture openapi-breaking (C13)", "version": "1.0" },
+  "paths": {
+    "/v1/items": {
+      "get": {
+        "operationId": "Items_findAll",
+        "parameters": [
+          { "in": "query", "name": "limit", "required": false, "schema": { "type": "integer", "default": 20 } },
+          { "in": "query", "name": "q", "required": false, "schema": { "type": "string", "pattern": "^[a-z]+$" } },
+          { "in": "query", "name": "legacyFilter", "required": false, "deprecated": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ItemResponseDto" } } } } },
+          "404": { "description": "ITEM_NOT_FOUND", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApiErrorResponseDto" } } } }
+        }
+      },
+      "post": {
+        "operationId": "Items_create",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateItemDto" } } } },
+        "responses": {
+          "201": { "description": "", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemResponseDto" } } } }
+        }
+      }
+    },
+    "/v1/items/{id}": {
+      "get": {
+        "operationId": "Items_findOne",
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "description": "", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ItemResponseDto" } } } }
+        }
+      },
+      "delete": {
+        "operationId": "Items_remove",
+        "deprecated": true,
+        "parameters": [{ "in": "path", "name": "id", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "204": { "description": "" } }
+      }
+    },
+    "/v1/legacy": {
+      "get": { "operationId": "Legacy_find", "deprecated": true, "responses": { "200": { "description": "" } } }
+    },
+    "/v1/plain": {
+      "get": { "operationId": "Plain_find", "responses": { "200": { "description": "" } } }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ApiErrorResponseDto": { "type": "object", "required": ["code"], "properties": { "code": { "type": "string" } } },
+      "CreateItemDto": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "pattern": "^[A-Za-z ]+$" },
+          "legacyNote": { "type": "string", "deprecated": true }
+        }
+      },
+      "ItemResponseDto": {
+        "type": "object",
+        "required": ["id", "name", "status", "method", "progress", "createdAt", "legacyCode"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "status": { "$ref": "#/components/schemas/ItemStatus" },
+          "method": { "allOf": [{ "$ref": "#/components/schemas/PaymentMethod" }], "nullable": true },
+          "progress": { "allOf": [{ "$ref": "#/components/schemas/Progress" }], "nullable": true },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "legacyCode": { "type": "string", "deprecated": true },
+          "note": { "type": "string" }
+        }
+      },
+      "ItemStatus": { "type": "string", "enum": ["pending", "paid"] },
+      "PaymentMethod": { "type": "string", "enum": ["pix", "cash"] },
+      "Progress": {
+        "type": "object",
+        "required": ["paid", "total"],
+        "properties": { "paid": { "type": "integer" }, "total": { "type": "integer" } }
+      }
+    }
+  }
+}

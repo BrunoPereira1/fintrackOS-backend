@@ -1,0 +1,4 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Fixture: JSON inválido (vírgula sobrando e chave sem fechar)", "version": "1.0" },
+  "paths": {,

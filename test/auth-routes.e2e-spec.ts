@@ -43,4 +43,21 @@ describe('Rotas de auth (e2e, C4)', () => {
   it('POST /v1/auth/register continua existindo (body inválido → 400, não 404)', () => {
     return request(app.getHttpServer()).post('/v1/auth/register').send({}).expect(400);
   });
+
+  it('POST /v1/auth/register com displayName: null → 400 VALIDATION_FAILED sem chamar o service (C20)', async () => {
+    authService.register.mockClear();
+    const res = await request(app.getHttpServer()).post('/v1/auth/register').send({
+      email: 'bruno@exemplo.com',
+      password: 'senha-forte',
+      displayName: null,
+      documentType: 'cpf',
+      document: '529.982.247-25',
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field: 'displayName' })]),
+    );
+    expect(authService.register).not.toHaveBeenCalled();
+  });
 });

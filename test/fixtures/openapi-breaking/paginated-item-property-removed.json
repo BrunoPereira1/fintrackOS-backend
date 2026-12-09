@@ -1,0 +1,43 @@
+{
+  "openapi": "3.0.0",
+  "info": { "title": "Fixture openapi-breaking: envelope paginado (mesmo formato do @ApiPaginatedResponse)", "version": "1.0" },
+  "paths": {
+    "/v1/items": {
+      "get": {
+        "operationId": "Items_findAll",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/PaginatedResponseDto" },
+                    {
+                      "properties": { "data": { "type": "array", "items": { "$ref": "#/components/schemas/ItemResponseDto" } } },
+                      "required": ["data"]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PaginatedResponseDto": {
+        "type": "object",
+        "required": ["total", "page", "limit"],
+        "properties": { "total": { "type": "integer" }, "page": { "type": "integer" }, "limit": { "type": "integer" } }
+      },
+      "ItemResponseDto": {
+        "type": "object",
+        "required": ["id"],
+        "properties": { "id": { "type": "string", "format": "uuid" } }
+      }
+    }
+  }
+}

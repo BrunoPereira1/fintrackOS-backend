@@ -5,9 +5,9 @@ import { DocumentType } from '../enums/document-type.enum';
 import { IsValidDocument } from '../../common/validators/document.validator';
 
 // `ValidateIf(v !== undefined)` em vez de `IsOptional`: só `undefined` é "não enviado"; `null`
-// explícito vira 400 VALIDATION_FAILED. Nenhum campo do perfil é limpável: `display_name` é anulável
-// no banco (legado), mas o contrato é `string` ("" até o titular informar; o UserMapper converte
-// null → ""); documento/tipo, quando informados, não podem ser removidos por esta rota.
+// explícito vira 400 VALIDATION_FAILED. Nenhum campo do perfil é limpável: `display_name` é NOT NULL
+// DEFAULT '' no banco e `string` no contrato ("" até o titular informar); documento/tipo, quando
+// informados, não podem ser removidos por esta rota.
 const sent = (_: unknown, value: unknown) => value !== undefined;
 
 export class UpdateProfileDto {
