@@ -308,6 +308,7 @@
             "example": 37.42,
             "maximum": 99999999.999999,
             "minimum": 0,
+            "multipleOf": 0.000001,
             "type": "number"
           },
           "currentQuantity": {
@@ -315,10 +316,13 @@
             "example": 100,
             "maximum": 99999999.999999,
             "minimum": 0,
+            "multipleOf": 0.000001,
             "type": "number"
           },
           "name": {
             "example": "PETR4",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           },
           "type": {
@@ -360,6 +364,8 @@
           },
           "name": {
             "example": "Nubank Platinum",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -377,14 +383,21 @@
           "email": {
             "description": "Único por usuário (sem caixa)",
             "example": "joao@email.com",
+            "format": "email",
+            "maxLength": 254,
+            "nullable": true,
             "type": "string"
           },
           "name": {
             "example": "João Silva",
+            "maxLength": 255,
+            "pattern": "\\S",
             "type": "string"
           },
           "phone": {
             "example": "+55 11 91234-5678",
+            "maxLength": 32,
+            "nullable": true,
             "type": "string"
           }
         },
@@ -403,8 +416,10 @@
             "type": "integer"
           },
           "description": {
+            "description": "null = omitido (sem descrição)",
             "example": "Juros do rotativo",
             "maxLength": 255,
+            "nullable": true,
             "type": "string"
           }
         },
@@ -423,9 +438,10 @@
             "type": "integer"
           },
           "paidOn": {
-            "description": "Data de calendário (YYYY-MM-DD), ≤ hoje. Padrão: hoje",
+            "description": "Data de calendário (YYYY-MM-DD), ≤ hoje. Padrão (omitido ou null): hoje",
             "example": "2026-03-15",
             "format": "date",
+            "nullable": true,
             "type": "string"
           }
         },
@@ -446,15 +462,19 @@
           "contactId": {
             "description": "Contato do próprio usuário que deve esta parte",
             "example": "0b6c1a52-3a9e-4c55-8f0e-2f1f5a3e9c11",
+            "format": "uuid",
             "type": "string"
           },
           "itemId": {
-            "description": "Item da mesma transação (opcional)",
+            "description": "Item da mesma transação (opcional; null = omitido)",
             "example": "3d2c1b0a-9e8f-4a7b-8c6d-5e4f3a2b1c0d",
+            "format": "uuid",
+            "nullable": true,
             "type": "string"
           },
           "transactionId": {
             "example": "6f1c1d2e-8b8a-4c1e-9b1a-1a2b3c4d5e6f",
+            "format": "uuid",
             "type": "string"
           }
         },
@@ -470,10 +490,13 @@
           "cardId": {
             "example": "9a3f2c1d-4b5e-4f60-8a7b-1c2d3e4f5a6b",
             "format": "uuid",
+            "nullable": true,
             "type": "string"
           },
           "category": {
             "example": "Alimentação",
+            "maxLength": 255,
+            "nullable": true,
             "type": "string"
           },
           "date": {
@@ -484,23 +507,33 @@
           },
           "description": {
             "example": "Supermercado Extra",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           },
           "installmentsCount": {
             "example": 3,
             "maximum": 48,
             "minimum": 1,
+            "nullable": true,
             "type": "integer"
           },
           "items": {
             "items": {
               "$ref": "#/components/schemas/CreateTransactionItemDto"
             },
+            "maxItems": 200,
+            "nullable": true,
             "type": "array"
           },
           "paymentMethod": {
-            "$ref": "#/components/schemas/PaymentMethod",
-            "example": "pix"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ],
+            "example": "pix",
+            "nullable": true
           },
           "totalAmountCents": {
             "description": "Total em centavos (inteiro, ≥ 1)",
@@ -525,6 +558,8 @@
         "properties": {
           "name": {
             "example": "Arroz 5kg",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           },
           "quantity": {
@@ -544,7 +579,6 @@
         },
         "required": [
           "name",
-          "quantity",
           "unitPriceCents"
         ],
         "type": "object"
@@ -1385,11 +1419,13 @@
         "properties": {
           "displayName": {
             "example": "Bruno Silva",
+            "maxLength": 100,
             "type": "string"
           },
           "document": {
-            "description": "CPF, CNPJ ou passaporte. Aceita com ou sem formatação.",
+            "description": "CPF (11 dígitos), CNPJ (14) ou passaporte (6–20 letras/dígitos); validado no servidor. Aceita com ou sem formatação.",
             "example": "123.456.789-09",
+            "maxLength": 32,
             "type": "string"
           },
           "documentType": {
@@ -1398,10 +1434,13 @@
           },
           "email": {
             "example": "bruno@exemplo.com",
+            "format": "email",
+            "maxLength": 254,
             "type": "string"
           },
           "password": {
             "example": "Senha@123",
+            "maxLength": 128,
             "minLength": 8,
             "type": "string"
           }
@@ -1864,6 +1903,7 @@
             "example": 37.42,
             "maximum": 99999999.999999,
             "minimum": 0,
+            "multipleOf": 0.000001,
             "type": "number"
           },
           "currentQuantity": {
@@ -1871,10 +1911,13 @@
             "example": 100,
             "maximum": 99999999.999999,
             "minimum": 0,
+            "multipleOf": 0.000001,
             "type": "number"
           },
           "name": {
             "example": "PETR4",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           },
           "type": {
@@ -1909,6 +1952,8 @@
           },
           "name": {
             "example": "Nubank Platinum",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           }
         },
@@ -1917,14 +1962,16 @@
       "UpdateContactDto": {
         "properties": {
           "email": {
-            "description": "Único por usuário (sem caixa); null limpa o e-mail",
+            "description": "Único por usuário (sem caixa); depois de informado só pode ser trocado (C27)",
             "example": "joao@email.com",
+            "format": "email",
             "maxLength": 254,
-            "nullable": true,
             "type": "string"
           },
           "name": {
             "example": "João Silva",
+            "maxLength": 255,
+            "pattern": "\\S",
             "type": "string"
           },
           "phone": {
@@ -1953,11 +2000,13 @@
         "properties": {
           "displayName": {
             "example": "Bruno Silva",
+            "maxLength": 100,
             "type": "string"
           },
           "document": {
-            "description": "CPF, CNPJ ou passaporte. Aceita com ou sem formatação.",
+            "description": "CPF (11 dígitos), CNPJ (14) ou passaporte (6–20 letras/dígitos); validado no servidor. Aceita com ou sem formatação.",
             "example": "123.456.789-09",
+            "maxLength": 32,
             "type": "string"
           },
           "documentType": {
@@ -1985,6 +2034,7 @@
         "properties": {
           "category": {
             "example": "Alimentação",
+            "maxLength": 255,
             "nullable": true,
             "type": "string"
           },
@@ -1996,6 +2046,8 @@
           },
           "description": {
             "example": "Supermercado Extra",
+            "maxLength": 255,
+            "minLength": 1,
             "type": "string"
           },
           "paymentMethod": {
@@ -2364,6 +2416,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -2441,6 +2494,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -2526,6 +2580,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -2891,6 +2946,7 @@
             "required": true,
             "schema": {
               "example": "2026-03",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "type": "string"
             }
           }
@@ -3018,6 +3074,7 @@
             "required": true,
             "schema": {
               "example": "2026-03",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "type": "string"
             }
           },
@@ -3127,6 +3184,7 @@
             "required": true,
             "schema": {
               "example": "2026-03",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "type": "string"
             }
           }
@@ -3254,6 +3312,7 @@
             "required": true,
             "schema": {
               "example": "2026-03",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "type": "string"
             }
           },
@@ -3352,6 +3411,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -3439,6 +3499,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -3523,6 +3584,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -3629,6 +3691,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -3749,6 +3812,7 @@
             "required": false,
             "schema": {
               "example": "joao",
+              "maxLength": 255,
               "type": "string"
             }
           }
@@ -3917,6 +3981,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -4004,6 +4069,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -4081,7 +4147,7 @@
         ]
       },
       "patch": {
-        "description": "email/phone null (ou vazio) limpam o campo; name não aceita null.",
+        "description": "phone null (ou vazio) limpa o telefone; email não aceita null nem vazio — só pode ser trocado por outro válido (C27); name não aceita null.",
         "operationId": "Contacts_update",
         "parameters": [
           {
@@ -4089,6 +4155,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -4334,6 +4401,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -4409,6 +4477,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -4508,6 +4577,7 @@
             "required": true,
             "schema": {
               "example": "2026-03",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "type": "string"
             }
           },
@@ -4606,6 +4676,7 @@
             "required": true,
             "schema": {
               "example": "2026-03",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
               "type": "string"
             }
           }
@@ -4962,6 +5033,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5049,6 +5121,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5123,6 +5196,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5249,6 +5323,7 @@
             "name": "category",
             "required": false,
             "schema": {
+              "maxLength": 255,
               "type": "string"
             }
           },
@@ -5354,7 +5429,7 @@
         ]
       },
       "post": {
-        "description": "paymentMethod: com cardId só credit_card (padrão; outra forma → 422 CARD_REQUIRES_CREDIT_CARD_METHOD); sem cardId pix (padrão), cash, debit, transfer ou boleto (credit_card → 422 CREDIT_CARD_METHOD_REQUIRES_CARD). Na resposta, null = transação legada sem forma informada. Responde o detalhe (itens, parcelas e splits), lido depois de gravar. installments[].status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
+        "description": "paymentMethod: com cardId só credit_card (padrão; outra forma → 422 CARD_REQUIRES_CREDIT_CARD_METHOD); sem cardId pix (padrão), cash, debit, transfer ou boleto (credit_card → 422 CREDIT_CARD_METHOD_REQUIRES_CARD). Na entrada (POST), paymentMethod null = omitido (C28). Só na resposta, null = transação legada sem forma informada. Responde o detalhe (itens, parcelas e splits), lido depois de gravar. installments[].status: Derivado: parcela de cartão pelo razão da fatura (paid = totalmente coberta; overdue = não coberta e fatura vencida); órfã legada pelo status gravado (pending vencida → overdue).",
         "operationId": "Transactions_create",
         "parameters": [],
         "requestBody": {
@@ -5469,6 +5544,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5557,6 +5633,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
@@ -5642,6 +5719,7 @@
             "name": "id",
             "required": true,
             "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }

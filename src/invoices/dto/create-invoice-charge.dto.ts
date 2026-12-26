@@ -8,9 +8,15 @@ export class CreateInvoiceChargeDto {
   amountCents!: number;
 
   /** Texto livre do usuário (juros, IOF, multa...). Nunca vai para log. */
-  @ApiPropertyOptional({ example: 'Juros do rotativo', maxLength: 255 })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    example: 'Juros do rotativo',
+    maxLength: 255,
+    description: 'null = omitido (sem descrição)',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  description?: string;
+  description?: string | null;
 }

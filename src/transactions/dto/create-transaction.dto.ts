@@ -21,13 +21,13 @@ import { MAX_ITEM_QUANTITY } from '../../common/money-limits';
 import { IsMoneyCents } from '../../common/validators/is-money-cents.decorator';
 
 export class CreateTransactionItemDto {
-  @ApiProperty({ example: 'Arroz 5kg' })
+  @ApiProperty({ example: 'Arroz 5kg', minLength: 1, maxLength: 255 })
   @IsString()
   @MinLength(1)
   @MaxLength(255)
   name!: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: 'integer',
     example: 2,
     default: 1,
@@ -45,7 +45,7 @@ export class CreateTransactionItemDto {
 }
 
 export class CreateTransactionDto {
-  @ApiProperty({ example: 'Supermercado Extra' })
+  @ApiProperty({ example: 'Supermercado Extra', minLength: 1, maxLength: 255 })
   @IsString()
   @MinLength(1)
   @MaxLength(255)
@@ -71,42 +71,53 @@ export class CreateTransactionDto {
   @IsEnum(TransactionType)
   type!: TransactionType;
 
-  @ApiPropertyOptional({ example: 'Alimentação' })
+  // C22: nos campos com `nullable: true`, `null` = omitido (provado em
+  // test/nullable-null-vs-omit.e2e-spec.ts; `paymentMethod` por decisão C28).
+  @ApiPropertyOptional({ type: String, nullable: true, example: 'Alimentação', maxLength: 255 })
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  category?: string;
+  category?: string; // `null` chega em runtime e grava NULL; tipo TS segue o da entity
 
-  @ApiPropertyOptional({ format: 'uuid', example: '9a3f2c1d-4b5e-4f60-8a7b-1c2d3e4f5a6b' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    format: 'uuid',
+    example: '9a3f2c1d-4b5e-4f60-8a7b-1c2d3e4f5a6b',
+  })
   @IsOptional()
   @IsUUID()
-  cardId?: string;
+  cardId?: string | null;
 
-  /** Com cartão: omitido ⇒ credit_card (outro valor → 422). Sem cartão: omitido ⇒ pix. */
+  /**
+   * Com cartão: omitido/null ⇒ credit_card (outro valor → 422). Sem cartão: omitido/null ⇒ pix.
+   * `null` = omitido (C28).
+   */
   @ApiPropertyOptional({
     enum: PaymentMethod,
     enumName: 'PaymentMethod',
+    nullable: true,
     example: PaymentMethod.PIX,
     description:
-      'Com cardId: credit_card (padrão). Sem cardId: pix (padrão), cash, debit, transfer ou boleto',
+      'Com cardId: credit_card (padrão). Sem cardId: pix (padrão), cash, debit, transfer ou boleto. null = omitido',
   })
   @IsOptional()
   @IsEnum(PaymentMethod)
-  paymentMethod?: PaymentMethod;
+  paymentMethod?: PaymentMethod | null;
 
   /** Validado sempre que presente; "> 1 sem cartão" é regra de negócio (422 no service). */
-  @ApiPropertyOptional({ type: 'integer', example: 3, minimum: 1, maximum: 48 })
+  @ApiPropertyOptional({ type: 'integer', nullable: true, example: 3, minimum: 1, maximum: 48 })
   @IsOptional()
   @IsInt()
   @Min(1)
   @Max(48)
-  installmentsCount?: number;
+  installmentsCount?: number | null;
 
-  @ApiPropertyOptional({ type: [CreateTransactionItemDto] })
+  @ApiPropertyOptional({ type: [CreateTransactionItemDto], nullable: true, maxItems: 200 })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(200)
   @ValidateNested({ each: true })
   @Type(() => CreateTransactionItemDto)
-  items?: CreateTransactionItemDto[];
+  items?: CreateTransactionItemDto[] | null;
 }

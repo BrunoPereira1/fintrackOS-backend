@@ -440,6 +440,8 @@ describe('Contrato HTTP de transações (C3, C5, C6, C7, C11)', () => {
       expect(post).toContain('paymentMethod');
       expect(post).toContain('credit_card');
       expect(post).toContain('pix');
+      expect(post).toContain('Na entrada (POST), paymentMethod null = omitido (C28).');
+      expect(post).toContain('Só na resposta, null = transação legada');
       const patch = op('/v1/transactions/{id}', 'patch').description as string;
       expect(patch).toContain('paymentMethod');
       expect(op('/v1/transactions/{id}', 'get').description).toContain('null');

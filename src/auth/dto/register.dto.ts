@@ -4,12 +4,12 @@ import { DocumentType } from '../../users/enums/document-type.enum';
 import { IsValidDocument } from '../../common/validators/document.validator';
 
 export class RegisterDto {
-  @ApiProperty({ example: 'bruno@exemplo.com' })
+  @ApiProperty({ example: 'bruno@exemplo.com', format: 'email', maxLength: 254 })
   @IsEmail()
   @MaxLength(254)
   email!: string;
 
-  @ApiProperty({ example: 'Senha@123', minLength: 8 })
+  @ApiProperty({ example: 'Senha@123', minLength: 8, maxLength: 128 })
   @IsString()
   @MinLength(8)
   @MaxLength(128)
@@ -17,7 +17,7 @@ export class RegisterDto {
 
   // `ValidateIf(v !== undefined)` em vez de `IsOptional`: omitido é "sem nome" (''), mas `null`
   // explícito vira 400 VALIDATION_FAILED — mesma regra do PATCH /users/me
-  @ApiPropertyOptional({ example: 'Bruno Silva' })
+  @ApiPropertyOptional({ example: 'Bruno Silva', maxLength: 100 })
   @ValidateIf((_: unknown, value: unknown) => value !== undefined)
   @IsString()
   @MaxLength(100)
@@ -29,7 +29,9 @@ export class RegisterDto {
 
   @ApiProperty({
     example: '123.456.789-09',
-    description: 'CPF, CNPJ ou passaporte. Aceita com ou sem formatação.',
+    maxLength: 32,
+    description:
+      'CPF (11 dígitos), CNPJ (14) ou passaporte (6–20 letras/dígitos); validado no servidor. Aceita com ou sem formatação.',
   })
   @IsString()
   @MaxLength(32)

@@ -1,5 +1,6 @@
 import { ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { IsEmail, IsOptional, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { NON_BLANK_REGEX } from '../../common/validators/non-blank';
 import { CreateContactDto } from './create-contact.dto';
 
 export class UpdateContactDto extends PartialType(
@@ -7,27 +8,29 @@ export class UpdateContactDto extends PartialType(
 ) {
   // `name` é NOT NULL: no PATCH pode faltar, mas `null` precisa falhar (o @IsOptional do
   // PartialType deixaria passar).
-  @ApiPropertyOptional({ example: 'João Silva' })
+  @ApiPropertyOptional({ example: 'João Silva', maxLength: 255, pattern: NON_BLANK_REGEX.source })
   @ValidateIf((_, value) => value !== undefined)
   @IsString()
-  @Matches(/\S/, { message: 'name must not be blank' })
+  @Matches(NON_BLANK_REGEX, { message: 'name must not be blank' })
   @MaxLength(255)
   name?: string;
 
-  // `email`/`phone` (colunas anuláveis): `null` explícito **limpa** o campo (exceção registrada
-  // em patterns.md). Redeclarados só para o Swagger dizer `nullable`; validadores = os do create.
+  // C27: o e-mail pode faltar no PATCH, mas não é removível — `null`/`""` → 400 (o @IsOptional do
+  // PartialType deixaria `null` passar e limpar o campo).
   @ApiPropertyOptional({
     type: String,
-    nullable: true,
+    format: 'email',
     maxLength: 254,
     example: 'joao@email.com',
-    description: 'Único por usuário (sem caixa); null limpa o e-mail',
+    description: 'Único por usuário (sem caixa); depois de informado só pode ser trocado (C27)',
   })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
   @IsEmail()
   @MaxLength(254)
-  email?: string | null;
+  email?: string;
 
+  // `phone` (coluna anulável): `null` explícito **limpa** o campo (exceção registrada em
+  // patterns.md). Redeclarado para o Swagger dizer `nullable`; validadores = os do create.
   @ApiPropertyOptional({
     type: String,
     nullable: true,

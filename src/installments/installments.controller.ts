@@ -27,6 +27,7 @@ import {
   ApiErrorResponseDto,
   AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION,
 } from '../common/errors/api-error-response.dto';
+import { ApiUuidParam } from '../common/decorators/api-uuid-param.decorator';
 import { ApiPaginatedResponse } from '../common/decorators/api-paginated-response.decorator';
 import { Paginated } from '../common/dto/paginated-response.dto';
 import { InstallmentsService } from './installments.service';
@@ -76,6 +77,7 @@ export class InstallmentsController {
   }
 
   @Get(':id')
+  @ApiUuidParam()
   @ApiOperation({
     summary: 'Detalha uma parcela com status e valores derivados do razão',
     description: STATUS_RULE,
@@ -92,6 +94,7 @@ export class InstallmentsController {
 
   /** Marca paga/pendente só parcela órfã legada (transação sem cartão — D18). */
   @Patch(':id')
+  @ApiUuidParam()
   @ApiOperation({
     summary: 'Marca o status de uma parcela órfã legada (D18)',
     description: `Só parcela sem cartão; parcela de cartão é paga na fatura (D4). ${STATUS_RULE}`,

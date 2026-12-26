@@ -37,6 +37,7 @@ import {
   ApiErrorResponseDto,
   AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION,
 } from '../common/errors/api-error-response.dto';
+import { ApiUuidParam } from '../common/decorators/api-uuid-param.decorator';
 import { ApiPaginatedResponse } from '../common/decorators/api-paginated-response.decorator';
 import { Paginated } from '../common/dto/paginated-response.dto';
 import { SplitsService } from './splits.service';
@@ -110,6 +111,7 @@ export class SplitsController {
   }
 
   @Get(':id')
+  @ApiUuidParam()
   @ApiOperation({ summary: 'Detalha um split' })
   @ApiOkResponse({ type: SplitResponseDto, description: 'Split' })
   @ApiBadRequestResponse({ type: ERR, description: INVALID_ID })
@@ -122,6 +124,7 @@ export class SplitsController {
   }
 
   @Patch(':id')
+  @ApiUuidParam()
   @ApiOperation({
     summary: 'Marca o split como pago ou pendente (paidAt só na transição para pago)',
   })
@@ -141,6 +144,7 @@ export class SplitsController {
   }
 
   @Delete(':id')
+  @ApiUuidParam()
   @RequiresTier(Plan.PREMIUM)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove um split' })

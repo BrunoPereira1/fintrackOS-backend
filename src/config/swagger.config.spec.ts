@@ -2,16 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { OpenAPIObject } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { configureApp } from '../app.setup';
-import { AssetsController } from '../assets/assets.controller';
-import { AuthController } from '../auth/auth.controller';
-import { CardInvoicesController } from '../cards/card-invoices.controller';
-import { CardsController } from '../cards/cards.controller';
-import { ContactsController } from '../contacts/contacts.controller';
-import { InstallmentsController } from '../installments/installments.controller';
-import { ReportsController } from '../reports/reports.controller';
-import { SplitsController } from '../splits/splits.controller';
-import { TransactionsController } from '../transactions/transactions.controller';
-import { UsersController } from '../users/users.controller';
+import { API_CONTROLLERS } from './api-controllers';
 import { buildOpenApiDocument, nullableRefsAsAllOf, openApiOperationId } from './swagger.config';
 
 const ERROR_REF = '#/components/schemas/ApiErrorResponseDto';
@@ -23,20 +14,7 @@ describe('Swagger: 503 AUTH_PROVIDER_UNAVAILABLE em toda rota autenticada', () =
   let doc: any;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      controllers: [
-        AssetsController,
-        AuthController,
-        CardInvoicesController,
-        CardsController,
-        ContactsController,
-        InstallmentsController,
-        ReportsController,
-        SplitsController,
-        TransactionsController,
-        UsersController,
-      ],
-    })
+    const moduleRef = await Test.createTestingModule({ controllers: API_CONTROLLERS })
       .useMocker(() => ({}))
       .compile();
     app = moduleRef.createNestApplication({ logger: false });

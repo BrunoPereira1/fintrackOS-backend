@@ -19,7 +19,12 @@ export class UpdateTransactionDto extends PartialType(
   { skipNullProperties: false },
 ) {
   /** Coluna nullable: `null` continua limpando a categoria, como antes do contrato v1. */
-  @ApiPropertyOptional({ type: String, nullable: true, example: 'Alimentação' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: 255,
+    example: 'Alimentação',
+  })
   @IsOptional()
   @IsString()
   @MaxLength(255)

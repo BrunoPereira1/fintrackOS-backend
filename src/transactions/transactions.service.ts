@@ -416,11 +416,12 @@ export class TransactionsService {
 
 /**
  * Forma de pagamento na criação (business-rules §4): com cartão só `credit_card` (padrão); sem
- * cartão qualquer forma à vista, padrão `pix` (D15).
+ * cartão qualquer forma à vista, padrão `pix` (D15). `null` = omitido (C28; só na criação — o PATCH
+ * rejeita `null` no DTO).
  */
-function resolvePaymentMethod(hasCard: boolean, requested?: PaymentMethod): PaymentMethod {
+function resolvePaymentMethod(hasCard: boolean, requested?: PaymentMethod | null): PaymentMethod {
   if (hasCard) {
-    if (requested !== undefined && requested !== PaymentMethod.CREDIT_CARD) {
+    if (requested != null && requested !== PaymentMethod.CREDIT_CARD) {
       throw new UnprocessableEntityException(ErrorMessages.CARD_REQUIRES_CREDIT_CARD_METHOD);
     }
     return PaymentMethod.CREDIT_CARD;

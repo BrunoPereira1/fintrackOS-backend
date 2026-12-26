@@ -11,7 +11,7 @@ import { IsValidDocument } from '../../common/validators/document.validator';
 const sent = (_: unknown, value: unknown) => value !== undefined;
 
 export class UpdateProfileDto {
-  @ApiPropertyOptional({ example: 'Bruno Silva' })
+  @ApiPropertyOptional({ example: 'Bruno Silva', maxLength: 100 })
   @ValidateIf(sent)
   @IsString()
   @MaxLength(100)
@@ -29,7 +29,9 @@ export class UpdateProfileDto {
 
   @ApiPropertyOptional({
     example: '123.456.789-09',
-    description: 'CPF, CNPJ ou passaporte. Aceita com ou sem formatação.',
+    maxLength: 32,
+    description:
+      'CPF (11 dígitos), CNPJ (14) ou passaporte (6–20 letras/dígitos); validado no servidor. Aceita com ou sem formatação.',
   })
   @ValidateIf(sent)
   @IsString()

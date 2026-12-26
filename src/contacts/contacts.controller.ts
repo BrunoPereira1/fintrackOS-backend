@@ -36,6 +36,7 @@ import {
   ApiErrorResponseDto,
   AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION,
 } from '../common/errors/api-error-response.dto';
+import { ApiUuidParam } from '../common/decorators/api-uuid-param.decorator';
 import { ApiPaginatedResponse } from '../common/decorators/api-paginated-response.decorator';
 import { Paginated } from '../common/dto/paginated-response.dto';
 import { ContactsService } from './contacts.service';
@@ -95,6 +96,7 @@ export class ContactsController {
   }
 
   @Get(':id')
+  @ApiUuidParam()
   @ApiOperation({ summary: 'Detalha um contato' })
   @ApiOkResponse({ type: ContactResponseDto, description: 'Contato' })
   @ApiBadRequestResponse({ type: ERR, description: INVALID_ID })
@@ -108,10 +110,13 @@ export class ContactsController {
   }
 
   @Patch(':id')
+  @ApiUuidParam()
   @RequiresTier(Plan.PREMIUM)
   @ApiOperation({
     summary: 'Edita um contato',
-    description: 'email/phone null (ou vazio) limpam o campo; name não aceita null.',
+    description:
+      'phone null (ou vazio) limpa o telefone; email não aceita null nem vazio — só pode ser ' +
+      'trocado por outro válido (C27); name não aceita null.',
   })
   @ApiOkResponse({ type: ContactResponseDto, description: 'Contato atualizado' })
   @ApiBadRequestResponse({ type: ERR, description: INVALID_ID })
@@ -127,6 +132,7 @@ export class ContactsController {
   }
 
   @Delete(':id')
+  @ApiUuidParam()
   @RequiresTier(Plan.PREMIUM)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Remove um contato (bloqueado se tiver splits)' })

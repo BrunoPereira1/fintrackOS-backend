@@ -114,9 +114,11 @@ describe('limites de tamanho nos DTOs', () => {
     expect(await failedProps(CreateContactDto, { name: 'Ana' })).toEqual([]);
   });
 
-  it('contacts update: name opcional, mas null/vazio falham; email null limpa', async () => {
+  it('contacts update: name opcional, mas null/vazio falham; email null/"" falha (C27); phone null limpa', async () => {
     expect(await failedProps(UpdateContactDto, {})).toEqual([]);
-    expect(await failedProps(UpdateContactDto, { email: null, phone: null })).toEqual([]);
+    expect(await failedProps(UpdateContactDto, { phone: null })).toEqual([]);
+    expect(await failedProps(UpdateContactDto, { email: null })).toContain('email:isEmail');
+    expect(await failedProps(UpdateContactDto, { email: '' })).toContain('email:isEmail');
     expect(await failedProps(UpdateContactDto, { name: null })).toContain('name:isString');
     expect(await failedProps(UpdateContactDto, { name: '' })).toContain('name:matches');
     expect(await failedProps(UpdateContactDto, { name: long(256) })).toContain('name:maxLength');

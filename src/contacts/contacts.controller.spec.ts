@@ -147,13 +147,40 @@ describe('Contrato HTTP de contatos (C5, C6, C7, C11)', () => {
   });
 
   describe('entrada', () => {
-    it('PATCH: name null → 400 VALIDATION_FAILED (nunca 500); email/phone null limpam o campo', async () => {
+    it('PATCH: name null → 400 VALIDATION_FAILED (nunca 500); phone null limpa o campo', async () => {
       const res = await http.patch(`/v1/contacts/${ID}`).send({ name: null }).expect(400);
       expect(res.body.code).toBe('VALIDATION_FAILED');
       expect(service.update).not.toHaveBeenCalled();
 
-      await http.patch(`/v1/contacts/${ID}`).send({ email: null, phone: null }).expect(200);
-      expect(service.update).toHaveBeenCalledWith(ID, USER.id, { email: null, phone: null });
+      await http.patch(`/v1/contacts/${ID}`).send({ phone: null }).expect(200);
+      expect(service.update).toHaveBeenCalledWith(ID, USER.id, { phone: null });
+    });
+
+    describe('C27: e-mail do contato não é removível na edição', () => {
+      it.each([
+        ['null', null],
+        ['""', ''],
+        ['só espaços', '   '],
+      ])('PATCH email %s → 400 VALIDATION_FAILED e service não chamado', async (_, email) => {
+        const res = await http.patch(`/v1/contacts/${ID}`).send({ email }).expect(400);
+        expect(res.body.code).toBe('VALIDATION_FAILED');
+        expect(service.update).not.toHaveBeenCalled();
+      });
+
+      it('PATCH email null junto com phone null → 400 (nada é alterado)', async () => {
+        await http.patch(`/v1/contacts/${ID}`).send({ email: null, phone: null }).expect(400);
+        expect(service.update).not.toHaveBeenCalled();
+      });
+
+      it('PATCH troca por e-mail válido → 200', async () => {
+        await http.patch(`/v1/contacts/${ID}`).send({ email: 'novo@x.com' }).expect(200);
+        expect(service.update).toHaveBeenCalledWith(ID, USER.id, { email: 'novo@x.com' });
+      });
+
+      it('POST com email null → 201 (na criação continua opcional, C22)', async () => {
+        await http.post('/v1/contacts').send({ name: 'Ana', email: null }).expect(201);
+        expect(service.create).toHaveBeenCalledWith(USER.id, { name: 'Ana', email: null });
+      });
     });
 
     it('corpo inválido, campo extra, id não-UUID e paginação inválida → 400', async () => {
@@ -221,12 +248,12 @@ describe('Contrato HTTP de contatos (C5, C6, C7, C11)', () => {
       expect(schema.properties).not.toHaveProperty('userId');
     });
 
-    it('UpdateContactDto: email/phone documentados como string nullable (null limpa o campo)', () => {
+    it('UpdateContactDto: phone string nullable (null limpa); email sem nullable (C27)', () => {
       const schema = doc.components.schemas.UpdateContactDto;
-      for (const f of ['email', 'phone']) {
-        expect(schema.properties[f]).toMatchObject({ type: 'string', nullable: true });
-        expect(schema.required ?? []).not.toContain(f);
-      }
+      expect(schema.properties.phone).toMatchObject({ type: 'string', nullable: true });
+      expect(schema.properties.email).toMatchObject({ type: 'string', format: 'email' });
+      expect(schema.properties.email.nullable).toBeUndefined();
+      for (const f of ['email', 'phone']) expect(schema.required ?? []).not.toContain(f);
       expect(schema.properties.email.maxLength).toBe(254);
       expect(schema.properties.phone.maxLength).toBe(32);
       expect(schema.properties.name.nullable).toBeUndefined();
@@ -237,8 +264,11 @@ describe('Contrato HTTP de contatos (C5, C6, C7, C11)', () => {
     const errorsFor = async (plain: Record<string, unknown>) =>
       (await validate(plainToInstance(UpdateContactDto, plain))).map((e) => e.property);
 
-    it('null em email/phone é aceito (limpa); null em name → erro', async () => {
-      expect(await errorsFor({ email: null, phone: null })).toEqual([]);
+    it('null em phone é aceito (limpa); null/"" em email e null em name → erro (C27)', async () => {
+      expect(await errorsFor({ phone: null })).toEqual([]);
+      expect(await errorsFor({})).toEqual([]);
+      expect(await errorsFor({ email: null })).toEqual(['email']);
+      expect(await errorsFor({ email: '' })).toEqual(['email']);
       expect(await errorsFor({ name: null })).toEqual(['name']);
     });
 

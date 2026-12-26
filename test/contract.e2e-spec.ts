@@ -266,6 +266,20 @@ describe('Contrato OpenAPI (e2e, banco real)', () => {
       ids.transaction = (res.body as { id: string }).id;
     });
 
+    it('POST /v1/transactions com item sem quantity → 201, item com quantity 1 (C24)', async () => {
+      const res = await expectContract('post', '/v1/transactions', '/v1/transactions', 201, {
+        description: 'Compra com item sem quantidade',
+        totalAmountCents: 500,
+        date: '2026-11-10',
+        type: 'variable',
+        paymentMethod: 'pix',
+        items: [{ name: 'Café', unitPriceCents: 500 }],
+      });
+      const body = res.body as { items: { quantity: number }[] };
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0].quantity).toBe(1);
+    });
+
     it('POST /v1/transactions compra no cartão parcelada → 201 (detalhe com parcelas)', async () => {
       const res = await expectContract('post', '/v1/transactions', '/v1/transactions', 201, {
         description: 'Compra parcelada contrato',
@@ -561,6 +575,38 @@ describe('Contrato OpenAPI (e2e, banco real)', () => {
       expectContract('patch', '/v1/assets/{id}', `/v1/assets/${ids.asset}`, 400, {
         currentQuantity: -1,
       }));
+
+    it.each([1e-7, 1.1234567])(
+      'POST /v1/assets com averagePrice %p (mais de 6 casas) → 400 VALIDATION_FAILED, não 500',
+      async (averagePrice) => {
+        const res = await expectContract('post', '/v1/assets', '/v1/assets', 400, {
+          name: 'PETR4',
+          type: 'stocks',
+          averagePrice,
+          currentQuantity: 10,
+          acquisitionDate: '2026-03-15',
+        });
+        expect((res.body as { code: string }).code).toBe('VALIDATION_FAILED');
+      },
+    );
+
+    it('PATCH /v1/assets/{id} com averagePrice 1e-7 (notação exponencial, 7 casas) → 400', async () => {
+      const res = await expectContract('patch', '/v1/assets/{id}', `/v1/assets/${ids.asset}`, 400, {
+        averagePrice: 1e-7,
+      });
+      expect((res.body as { code: string }).code).toBe('VALIDATION_FAILED');
+    });
+
+    it('POST /v1/assets com averagePrice 0.000001 (6 casas, o limite) → 201', async () => {
+      const res = await expectContract('post', '/v1/assets', '/v1/assets', 201, {
+        name: 'PETR4',
+        type: 'stocks',
+        averagePrice: 0.000001,
+        currentQuantity: 10,
+        acquisitionDate: '2026-03-15',
+      });
+      expect((res.body as { averagePrice: number }).averagePrice).toBe(0.000001);
+    });
 
     it('DELETE /v1/assets/{id} → 204', () =>
       expectContract('delete', '/v1/assets/{id}', `/v1/assets/${ids.asset}`, 204));

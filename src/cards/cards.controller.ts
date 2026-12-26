@@ -36,6 +36,7 @@ import {
   ApiErrorResponseDto,
   AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION,
 } from '../common/errors/api-error-response.dto';
+import { ApiUuidParam } from '../common/decorators/api-uuid-param.decorator';
 import { CardsService } from './cards.service';
 import { CreateCardDto } from './dto/create-card.dto';
 import { UpdateCardDto } from './dto/update-card.dto';
@@ -87,6 +88,7 @@ export class CardsController {
 
   /** Cartão (inclusive arquivado) com saldos (D11). */
   @Get(':id')
+  @ApiUuidParam()
   @ApiOperation({ summary: 'Detalha um cartão (inclusive arquivado) com saldos' })
   @ApiOkResponse({ type: CardResponseDto })
   @ApiBadRequestResponse({ type: ERR, description: 'BAD_REQUEST: id não-UUID' })
@@ -100,6 +102,7 @@ export class CardsController {
   }
 
   @Patch(':id')
+  @ApiUuidParam()
   @RequiresTier(Plan.INTERMEDIATE)
   @ApiOperation({
     summary: 'Edita um cartão (mudar closingDay/dueDay reagenda faturas não fechadas, D14/D31)',
@@ -119,6 +122,7 @@ export class CardsController {
 
   /** Arquiva o cartão (D12): sem exclusão física; histórico e faturas continuam. */
   @Delete(':id')
+  @ApiUuidParam()
   @RequiresTier(Plan.INTERMEDIATE)
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Arquiva um cartão (D12; idempotente)' })
@@ -133,6 +137,7 @@ export class CardsController {
 
   /** Reativa um cartão arquivado (D12). */
   @Post(':id/restore')
+  @ApiUuidParam()
   @RequiresTier(Plan.INTERMEDIATE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reativa um cartão arquivado (D12; idempotente)' })

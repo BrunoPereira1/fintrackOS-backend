@@ -217,12 +217,6 @@ describe('ContactsService', () => {
       expect(repo.save).not.toHaveBeenCalled();
     });
 
-    it('e-mail null limpa o campo', async () => {
-      repo.findOne.mockResolvedValue(mockContact());
-      await service.update(CONTACT_ID, USER_ID, { email: null as unknown as string });
-      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining({ email: null }));
-    });
-
     it('409 na corrida (23505) ao salvar', async () => {
       repo.findOne.mockResolvedValueOnce(mockContact()).mockResolvedValueOnce(null);
       repo.save.mockRejectedValue(pgError('23505', 'UQ_contacts_user_email'));

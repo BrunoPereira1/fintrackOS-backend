@@ -1441,6 +1441,27 @@ describe('TransactionsService', () => {
         );
       });
 
+      it('C28: com cartão e forma null → credit_card (igual a omitir)', async () => {
+        await service.create(USER_ID, Plan.INTERMEDIATE, {
+          ...base,
+          cardId: 'card-uuid-1',
+          paymentMethod: null,
+        });
+        expect(createdWith()).toEqual(
+          expect.objectContaining({
+            cardId: 'card-uuid-1',
+            paymentMethod: PaymentMethod.CREDIT_CARD,
+          }),
+        );
+      });
+
+      it('C28: sem cartão e forma null → pix (igual a omitir)', async () => {
+        await service.create(USER_ID, Plan.BASIC, { ...base, paymentMethod: null });
+        expect(createdWith()).toEqual(
+          expect.objectContaining({ cardId: null, paymentMethod: PaymentMethod.PIX }),
+        );
+      });
+
       it.each(upfront)('sem cartão e forma à vista (%s) → grava a forma', async (pm) => {
         await service.create(USER_ID, Plan.BASIC, { ...base, paymentMethod: pm });
         expect(createdWith().paymentMethod).toBe(pm);

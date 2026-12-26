@@ -44,13 +44,15 @@ Guardião: subagente `business-rules`.
 
 - Uma transação é uma compra/gasto com `totalAmountCents`, `date` (data de calendário **exatamente** `YYYY-MM-DD`, sem hora nem fuso — outro formato é 400), `type` (`fixed` | `variable`), `category` livre e `cardId` opcional. `installmentsCount`, quando enviado, é inteiro de 1 a 48 (com ou sem cartão; >1 sem cartão é 422).
 - **Itens**: se a transação tem itens, `Σ quantity × unitPriceCents == totalAmountCents`, senão 422. Sem itens, não há validação.
+  - `quantity` omitida = 1 (C24); `quantity: null` → 400 `VALIDATION_FAILED`.
   - ⚠️ Não há representação de desconto/frete. Revisar antes do OCR de NF-e (provável campo `discount`).
 - **Forma de pagamento** (`paymentMethod`): `credit_card`, `pix`, `cash` (dinheiro), `debit`, `transfer`, `boleto`. Só `credit_card` gera parcelas e entra em fatura; as demais são **à vista, pagas na data da compra** (débito não referencia cartão; boleto sem vencimento futuro).
-  - Com `cardId`: a forma é sempre `credit_card` (omitida ⇒ `credit_card`; outra forma → 422 `CARD_REQUIRES_CREDIT_CARD_METHOD`).
-  - Sem `cardId`: omitida ⇒ `pix` (compatibilidade); `credit_card` → 422 `CREDIT_CARD_METHOD_REQUIRES_CARD`. Sem cartão não pode ter `installmentsCount > 1` (422).
+  - Na criação, `paymentMethod: null` vale o mesmo que omitir (C28, usuário, 2026-12-25).
+  - Com `cardId`: a forma é sempre `credit_card` (omitida ou `null` ⇒ `credit_card`; outra forma → 422 `CARD_REQUIRES_CREDIT_CARD_METHOD`).
+  - Sem `cardId`: omitida ou `null` ⇒ `pix` (compatibilidade); `credit_card` → 422 `CREDIT_CARD_METHOD_REQUIRES_CARD`. Sem cartão não pode ter `installmentsCount > 1` (422).
   - O banco garante `card_id IS NULL OR payment_method = 'credit_card'` (`CHK_transactions_payment_method_card`). Compra de cartão removido fica com `cardId` nulo e continua `credit_card` (mantém as parcelas).
   - **Legado**: transações anteriores à forma de pagamento com cartão ou parcelas viraram `credit_card`; as demais ficaram com forma `null` ("não informada" — não dá para saber se foi pix ou dinheiro).
-  - **Edição** (PATCH `paymentMethod`, sob a trava da transação): só **entre formas à vista**. De/para `credit_card` → 422 `PAYMENT_METHOD_CHANGE_NOT_ALLOWED` (compra de cartão, inclusive de cartão removido ou com parcelas, não troca de forma). Legado `null` sem cartão e sem parcelas pode receber uma forma à vista. Reenviar a mesma forma não é troca.
+  - **Edição** (PATCH `paymentMethod`, sob a trava da transação): só **entre formas à vista**. De/para `credit_card` → 422 `PAYMENT_METHOD_CHANGE_NOT_ALLOWED` (compra de cartão, inclusive de cartão removido ou com parcelas, não troca de forma). Legado `null` sem cartão e sem parcelas pode receber uma forma à vista. Reenviar a mesma forma não é troca. `paymentMethod: null` no PATCH → 400 `VALIDATION_FAILED` (não volta a "não informada"; o C28 vale só na criação).
 - `cardId`, `installmentsCount` e `items` **não podem ser alterados** após a criação.
 - **Listagem** (`GET /transactions`): filtro `?cardId=` de cartão inexistente ou de outro usuário → lista vazia (D28).
 - **Exclusão** bloqueada (409) enquanto houver split `pending` (alguém ainda deve parte dela); splits pagos não bloqueiam e são apagados junto.
@@ -119,6 +121,7 @@ Guardião: subagente `business-rules`.
 - Listagem `GET /splits?transactionId=` (obrigatório), **paginada** (`page`/`limit`), ordenada pelo **nome do contato** e depois pelo id do split: transação inexistente ou de outro usuário → **lista vazia** (D28).
 - **Contato** (entidade própria, premium, `/contacts`): pessoa com quem o usuário divide gastos — `name` (obrigatório, ≤ 255), `email` (≤ 254) e `phone` (≤ 32) opcionais, pertence ao usuário.
   - E-mail único **por usuário** (case-insensitive), quando informado: gravado normalizado (trim + minúsculas); duplicado → 409 `CONTACT_EMAIL_IN_USE` (é o próprio usuário, não é oráculo). Outro usuário pode ter contato com o mesmo e-mail.
+  - **E-mail não é removível na edição** (C27, usuário, 2026-12-08): na criação é opcional (omitido ou `null` = sem e-mail); em `PATCH /contacts/:id`, `email: null` ou `""` → 400 `VALIDATION_FAILED` sem alterar o contato — vale para **qualquer** contato, com ou sem e-mail (num contato criado sem e-mail, `email: null` também é 400, não um no-op). Depois de informado, o e-mail só é **trocado** por outro válido. O telefone continua removível (`phone: null` apaga).
   - Listagem ordenada por nome, paginada, com `?search=` em nome/e-mail (sem caixa, curingas tratados como texto).
   - Todo split referencia um contato (`contactId` do próprio usuário, validado). Contato inexistente ou de outro usuário → **400 genérico** `Invalid contact` (não revela IDs alheios). A resposta do split traz `contact: { id, name, email }` (sem telefone).
   - Contato com splits **não pode ser removido** (409 `CONTACT_HAS_SPLITS`, garantido pela FK do banco); editar nome/e-mail reflete em todos os splits. Excluir o usuário apaga contatos e splits em cascata.
@@ -149,7 +152,7 @@ Regime de **caixa** — o que sai do bolso no mês:
 
 ## 8. Investimentos (assets)
 
-- `type`: stocks, fii, crypto, fixed_income, others; `status`: active | sold. Quantidade e preço médio com até 6 casas (na API, `averagePrice` continua em **reais** — exceção única aos centavos, C15).
+- `type`: stocks, fii, crypto, fixed_income, others; `status`: active | sold. Quantidade e preço médio com até 6 casas (na API, `averagePrice` continua em **reais** — exceção única aos centavos, C15); mais de 6 casas, inclusive em notação exponencial (`1e-7`) → 400 `VALIDATION_FAILED` (C25).
 
 ## 9. LGPD
 

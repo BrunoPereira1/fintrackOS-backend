@@ -4,7 +4,7 @@ import { CardBrand } from '../entities/credit-card.entity';
 import { IsMoneyCents } from '../../common/validators/is-money-cents.decorator';
 
 export class CreateCardDto {
-  @ApiProperty({ example: 'Nubank Platinum' })
+  @ApiProperty({ example: 'Nubank Platinum', minLength: 1, maxLength: 255 })
   @IsString()
   @MinLength(1)
   @MaxLength(255)

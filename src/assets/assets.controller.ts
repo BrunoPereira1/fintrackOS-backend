@@ -35,6 +35,7 @@ import {
   ApiErrorResponseDto,
   AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION,
 } from '../common/errors/api-error-response.dto';
+import { ApiUuidParam } from '../common/decorators/api-uuid-param.decorator';
 import { ApiPaginatedResponse } from '../common/decorators/api-paginated-response.decorator';
 import { Paginated } from '../common/dto/paginated-response.dto';
 import { PaginationDto } from '../common/dto/pagination.dto';
@@ -88,6 +89,7 @@ export class AssetsController {
   }
 
   @Get(':id')
+  @ApiUuidParam()
   @ApiOperation({ summary: 'Detalha um ativo' })
   @ApiOkResponse({ type: AssetResponseDto, description: 'Ativo' })
   @ApiBadRequestResponse({ type: ERR, description: INVALID })
@@ -101,6 +103,7 @@ export class AssetsController {
   }
 
   @Patch(':id')
+  @ApiUuidParam()
   @ApiOperation({
     summary: 'Atualiza campos de um ativo',
     description: 'Todos os campos são opcionais; null explícito é rejeitado (400).',
@@ -118,6 +121,7 @@ export class AssetsController {
   }
 
   @Delete(':id')
+  @ApiUuidParam()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Marca o ativo como vendido (soft delete)',

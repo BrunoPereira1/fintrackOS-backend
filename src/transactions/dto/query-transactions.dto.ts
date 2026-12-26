@@ -10,7 +10,7 @@ export class QueryTransactionsDto extends PaginationDto {
   @IsEnum(TransactionType)
   type?: TransactionType;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ maxLength: 255 })
   @IsOptional()
   @IsString()
   @MaxLength(255)

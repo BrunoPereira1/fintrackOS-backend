@@ -35,6 +35,7 @@ import {
   ApiErrorResponseDto,
   AUTH_PROVIDER_UNAVAILABLE_DESCRIPTION,
 } from '../common/errors/api-error-response.dto';
+import { ApiUuidParam } from '../common/decorators/api-uuid-param.decorator';
 import { ApiPaginatedResponse } from '../common/decorators/api-paginated-response.decorator';
 import { Paginated } from '../common/dto/paginated-response.dto';
 import { TransactionsService } from './transactions.service';
@@ -62,8 +63,8 @@ const CONFLICT = 'CONCURRENT_UPDATE: conflito com outra requisição simultânea
 const PAYMENT_METHOD_RULE =
   'paymentMethod: com cardId só credit_card (padrão; outra forma → 422 ' +
   'CARD_REQUIRES_CREDIT_CARD_METHOD); sem cardId pix (padrão), cash, debit, transfer ou boleto ' +
-  '(credit_card → 422 CREDIT_CARD_METHOD_REQUIRES_CARD). Na resposta, null = transação legada ' +
-  'sem forma informada.';
+  '(credit_card → 422 CREDIT_CARD_METHOD_REQUIRES_CARD). Na entrada (POST), paymentMethod null = ' +
+  'omitido (C28). Só na resposta, null = transação legada sem forma informada.';
 const PAYMENT_METHOD_NULL_RULE = 'paymentMethod null = transação legada sem forma informada.';
 const INSTALLMENT_STATUS_RULE = `installments[].status: ${LEDGER_INSTALLMENT_STATUS_RULE}.`;
 
@@ -133,6 +134,7 @@ export class TransactionsController {
   }
 
   @Get(':id')
+  @ApiUuidParam()
   @ApiOperation({
     summary: 'Detalha uma transação com itens, parcelas (status derivado) e splits',
     description: `${PAYMENT_METHOD_NULL_RULE} ${INSTALLMENT_STATUS_RULE}`,
@@ -149,6 +151,7 @@ export class TransactionsController {
   }
 
   @Patch(':id')
+  @ApiUuidParam()
   @ApiOperation({
     summary: 'Edita uma transação (valor/data recalculam as parcelas, D24/D26)',
     description:
@@ -185,6 +188,7 @@ export class TransactionsController {
   }
 
   @Delete(':id')
+  @ApiUuidParam()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Exclui uma transação (bloqueada com split pendente)' })
   @ApiNoContentResponse({ description: 'Transação excluída (com itens, parcelas e splits)' })
